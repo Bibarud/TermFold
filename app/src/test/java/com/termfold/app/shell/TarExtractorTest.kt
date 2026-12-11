@@ -6,6 +6,7 @@ import org.junit.Test
 import java.io.File
 import java.io.FileInputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /**
  * Exercises [TarExtractor] against the actual Debian image the app ships.
@@ -82,9 +83,13 @@ class TarExtractorTest {
         try {
             FileInputStream(archive).use { input -> TarExtractor.extract(input, destination) }
 
-            val visible = destination.walkTopDown().toList()
-            val files = visible.count { it.isFile }
-            val dirs = visible.count { it.isDirectory }
+            // Files.walk does not follow symlinks. Kotlin's walkTopDown does: the image has
+            // absolute links such as /var/run, so walking it would resolve them against the
+            // machine running the test and count that machine's files, making the totals depend
+            // on the runner. Classify entries without following links for the same reason.
+            val visible = Files.walk(destination.toPath()).use { it.toList() }
+            val files = visible.count { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+            val dirs = visible.count { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }
 
             if (isWindows) {
                 // 210 entries in this image have a colon in their name — dpkg's per-package index
@@ -97,7 +102,7 @@ class TarExtractorTest {
             } else {
                 assertTrue("regular files: $files, expected $archiveFiles", files == archiveFiles)
                 assertTrue("directories: $dirs, expected $archiveDirs", dirs == archiveDirs)
-                val links = visible.count { Files.isSymbolicLink(it.toPath()) }
+                val links = visible.count { Files.isSymbolicLink(it) }
                 assertTrue(
                     "symlinks: $links, expected $archiveSymlinks",
                     links == archiveSymlinks,
