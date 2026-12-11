@@ -72,6 +72,13 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
+      # Gradle's short test logging prints only the assertion's file and line, which hides the
+      # expected and actual counts. The JUnit XML carries the full message.
+      - name: Show unit test failures
+        if: failure()
+        run: |
+          find app/build/test-results -name '*.xml' -print -exec cat {} \;
+
       # The release build is unsigned when no keystore is configured, which is exactly what
       # app/build.gradle.kts supports for checkouts without the release key.
       - name: Build debug and release APKs
