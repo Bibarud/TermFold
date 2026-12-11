@@ -41,9 +41,9 @@ jobs:
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0" >/dev/null
 
-      # tools/fetch-ca-bundle.py unpacks the newest ca-certificates package, whose payload is a
-      # data.tar.zst on current Ubuntu. The runner's python3 is older than 3.14, so it has no zstd
-      # in the standard library; provide the module the script falls back to. Harmless on 3.14+.
+      # tools/fetch-ca-bundle.py unpacks a data.tar.zst. Python 3.14 (the runner's python3) has
+      # zstd in the standard library; install the third-party module the script falls back to so
+      # the step also works on an older runner image.
       - name: Install Python zstd support
         run: python3 -m pip install --user --break-system-packages zstandard
 
