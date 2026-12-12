@@ -1,4 +1,4 @@
-"""Signal. Original 100 bpm stereo score, no samples. Run from repository root."""
+"""Orbit. Original 100 bpm stereo score, no samples. Run from repository root."""
 from pathlib import Path
 import numpy as np
 from scipy import signal
@@ -28,19 +28,19 @@ def bell(at,n,v,p):
     y*=np.exp(-4.6*t)*(1-np.exp(-970*t))
     put(at,y,v,p,.48)
     put(at+.45,y,v*.23,-p,.25)
-for bar,root in enumerate([30,30,30,26,33,28,30,26,33,28,26,30]):
+for bar,root in enumerate([33,33,29,31,33,36,29,31,33,36,31,33]):
     a=2.4*bar
     t=time(3.4)
     env=(1-np.exp(-t*2.4))*np.exp(-np.maximum(0,t-1.8)*3)
-    for k,n in enumerate([root+24,49,56,57,64]):
+    for k,n in enumerate([root+24,48,55,57,64]):
         f=440*2**((n-69)/12)
         for p in [-.85,.85]:
             put(a,env*sine(t*(f+p*.56)+.08*sine(t*f*2)),.022,p,.4)
     if bar in [0,1,6,11]:
         t=time(2.4)
-        put(a,np.tanh(1.7*sine(46.25*t-.96*np.exp(-23*t)))*np.exp(-1.9*t),.34)
+        put(a,np.tanh(1.7*sine(55*t-.96*np.exp(-23*t)))*np.exp(-1.9*t),.34)
     if 2<=bar<=10:
-        for beat in ([0,1.75,2.5] if bar!=6 else [0]):
+        for beat in ([0,1.5,2.75,3.5] if bar!=5 else [0]):
             t=time(.48)
             put(a+.6*beat,np.tanh(sine(48*t-1.76*np.exp(-52*t))*2)*np.exp(-8*t)+noise(t)*np.exp(-360*t)*.45,.54,wet=.018)
         f=440*2**((root-69)/12)
@@ -54,7 +54,7 @@ for bar,root in enumerate([30,30,30,26,33,28,30,26,33,28,26,30]):
             if i%2 and (bar<4 or i%3):continue
             t=time(.12)
             put(a+.15*i,noise(t,(7700,15800))*np.exp(-t*(40 if i%4==2 else 109)),.085 if i%2==0 else .038,(-1)**i*.41,.2)
-    seq=[66,73,76,68,69,61,64,73]
+    seq=[69,72,76,79,64,67,72,81]
     for i in ([0,2,5] if bar<2 or bar==11 else [0,1,3,4,6,7]):
         if bar==11 and i>0:continue
         bell(a+.3*i,seq[(i+bar%2*3)%8]-(12 if bar%3==1 else 0),.115 if i%2==0 else .07,.54*(-1)**i)
@@ -62,7 +62,7 @@ for at in [2.4,4.8,7.2,9.6,12,14.4,16.8,19.2,21.6,24,26.4]:
     t=time(.92)
     put(at-.69,noise(t,(250,5100))*np.exp(-abs((t-.69)*8)),.135,.42,.45)
     put(at-.58,noise(t,(140,2100))*np.exp(-abs((t-.61)*10)),.165,-.53,.22)
-for at in [2.64,2.76,2.88,3.01,3.22,3.36,3.48,3.6,3.74,3.88,18.6,19.5,20.1]:
+for at in [3.4,5.1,5.27,5.43,5.57,7.5,10.3,13.4,19.5,20.1]:
     t=time(.06)
     put(at,(noise(t)+sine(1700*t)*.55)*np.exp(-140*t),.26,np.random.uniform(-.5,.5),.19)
 for c in range(2):

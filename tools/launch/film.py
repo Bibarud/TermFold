@@ -1,4 +1,4 @@
-"""Render Signal from VFR screen recordings. See README for capture and build instructions."""
+"""Render Orbit from VFR screen recordings. See README for capture and build instructions."""
 import bisect, math, subprocess, sys
 from functools import lru_cache
 from pathlib import Path
@@ -35,9 +35,9 @@ class Clip:
             if self.index==n:
                 ok,img=self.video.retrieve()
                 assert ok
-                self.img=img[60:1030] if self.key=='shells' else img[98:1696]
+                self.img=img[60:1030] if self.key=='shells' else img[98:1696] if self.key=="mobile" else img
         return self.img
-shell,phone,theme,agent,oled=map(Clip,['shells','mobile','theme','studio','oled'])
+shell,phone,store,setup,orbit=map(Clip,['shells','mobile','store','setup','orbit'])
 @lru_cache(None)
 def glyph(s,size,weight):
     f=ImageFont.truetype('app/src/main/res/font/outfit.ttf',size)
@@ -98,65 +98,60 @@ def logo(t,x,y,s):
     poly([p(0,0),p(.4,0),p(.2,.2*k)],(28,95,209))
     u=ease((t-.23)/.55)
     poly([p(.09,.82),p(.09+u*.98,.82),p(.09+u*.98,1),p(.09,1)],white)
+def rings(t,x,y,r,brightness=1):
+    for i in range(68):
+        a=t*.87+i*.039
+        k=brightness*(.18+.82*(.5+.5*math.sin(a*5-t*6))**3)
+        cv.ellipse(out,(int(x+r*.26*math.cos(a)),int(y+r*.14*math.sin(a*2))),
+            (int(r*(.86+.11*math.sin(a*3))),int(r*(.42+.18*math.cos(a*2)))),a*57,0,360,
+            (int(82*k),int((149+55*math.sin(a))*k),int(255*k)),1,cv.LINE_AA)
+
+def pair(u,first,second,x=107,size=137):
+    k=ease(u*4)
+    title(first,x,425+65*(1-k),size,white,580,opacity=k)
+    k=ease(u*4-.5)
+    title(second,x,425+size+22+65*(1-k),size,gold,580,opacity=k)
+
 def render(t):
     global out
     out=np.full((H,W,3),6,np.uint8)
+    u=(t / 2.4 + 1e-8) % 1
     if t<2.4:
-        field(t,(.005+ease(t/1.3))*(1-ease((t-1.75)/.78)),540)
-        if .14<t<1.92:
-            logo(t-.14,960,515,117*ease((1.92-t)/.29))
-        if t>1.82:
-            cv.rectangle(out,(int(950*ease((t-1.82)/.58)),527),(int(1920-820*ease((t-1.82)/.58)),553),gold,-1)
+        rings(t,960,540,1100-740*ease(u*1.4)+1300*u**9)
+        logo(t,960,525,114*ease(u*4))
     elif t<4.8:
-        u=(t-2.4)/2.4
-        screen(shell.at(2.34+u*2.71),112,530-128*u,7200-1650*u,-7+6*u,1,-3+3*u,(.089,.10),False)
+        rings(t,1490,670,710,.46)
+        screen(store.at(u*2.4),1410,540,540+135*u,22-25*u,3,-4+4*u,(.5,.44-.12*u))
+        pair(u,'Linux apps','on Android.',size=142)
+    elif t<7.2:
+        screen(store.at(2.4+u*3),933,261,1320-170*u,-7+12*u,2,-2+3*u,(.5,.115))
     elif t<9.6:
-        u=(t-4.8)/4.8
-        k=ease(u*1.38)
-        field(t,.8,840,.42)
-        screen(shell.at(5+u*9.5),980,528,4100-2470*k-135*u,13-21*u,4-8*u,-3+4*u,(.24+.26*k,.22+.28*k))
+        rings(t,360,640,650,.39)
+        screen(store.at(1.3+u),503,350,970-90*u,11-15*u,-1,-3+3*u,(.5,.107))
+        pair(u,'File or','URL.',1080,147)
     elif t<12:
-        u=(t-9.6)/2.4
-        k=ease(u*1.6)
-        field(t,.44,935,.82)
-        screen(shell.at(14.5+u*4.1),1340+230*(1-k),520,1080+100*u,-21+15*u,6,-4+3*u)
-        title('Four',92,417,176,white,600,opacity=ease(u*5))
-        title('shells.',92,589,176,gold,600,opacity=ease(u*5-.42))
+        screen(setup.at(.1+u*2.1),960,540,982+110*u,5-10*u,0,-1+2*u)
     elif t<14.4:
-        u=(t-12)/2.4
-        k=ease(u*1.5)
-        field(t,.63,870,.82)
-        screen(phone.at(.6+u*6.6),530,530,962-455*k,18-28*u,7-10*u,7-9*u)
-        title('Two on',942,430,156,white,600,opacity=ease(u*5))
-        title('a phone.',942,605,156,gold,600,opacity=ease(u*5-.48))
+        screen(setup.at(2.2+u*4.5),949,375,1450-165*u,-5+9*u,1,2-3*u,(.5,.135))
     elif t<16.8:
-        u=(t-14.4)/2.4
-        screen(theme.at(.65+u*6.9),956,531,2010+213*u,5-10*u,0,-3+6*u,(.5,.61),False)
-    elif t<18.6:
-        u=(t-16.8)/1.8
-        screen(agent.at(1.9+u*3.35),960,530,1650-120*u,0,0,0,(.5,.92),False)
-        title('Ask an agent.',960,209,113,white,550,True)
-        title('ACP demo',960,835,46,mint,500,True)
-    elif t<20.4:
-        u=(t-18.6)/1.8
-        screen(agent.at(5.86+u*3.53),960,537,1230-120*u,0,0,0,(.5,.515),False)
+        screen(orbit.at(.1+u*2.4),968,494,1140+310*u,0,0,0,(.5,.22+.28*ease((u-.35)*2)))
+    elif t<19.2:
+        rings(t,1360,670,740,.37)
+        screen(orbit.at(2.5+u*4.1),1330,540,1130-625*ease(u),-19+23*u,3,-3+5*u)
+        pair(u,'No root','needed.',size=155)
     elif t<21.6:
-        u=(t-20.4)/1.2
-        screen(agent.at(9.62+u*3.74),956,512,944+23*u,0,0,0,(.5,.308),False)
+        screen(shell.at(2.34+u*2.71),112,530-128*u,7200-1650*u,-7+6*u,1,-3+3*u,(.089,.10),False)
     elif t<24:
-        u=(t-21.6)/2.4
-        k=ease(u*1.25)
-        screen(oled.at(3.9+u*6.6),1380,540,1150-651*k,-37+39*u,-8+10*u,-9+12*u)
-        title('AMOLED',110,461,185,mint,570,opacity=ease(u*4))
-        title('Pitch black.',117,642,112,white,420,opacity=ease(u*4-.6))
+        field(t,.8,840,.42)
+        k=ease(u*1.38)
+        screen(shell.at(5+u*10),980,528,4100-2470*k-135*u,13-21*u,4-8*u,-3+4*u,(.24+.26*k,.22+.28*k))
     elif t<26.4:
-        u=(t-24)/2.4
-        field(t,.93,627,.96)
-        screen(shell.at(17.1+u*3.6),1030,505,1405-110*u,-12+14*u,4,-2)
+        field(t,.75,700,.72)
+        screen(shell.at(15+u*5),1030,505,1405-110*u,-12+14*u,4,-2)
         screen(phone.at(1.2+u*5.8),373,629,414+27*u,13-9*u,0,4)
     else:
         u=t-26.4
-        field(t,.47,1060,.42)
+        rings(t,970,520,790+160*ease(u/3),.30)
         logo(u,525,480,101)
         title('TermFold',725,471,203,white,620,opacity=ease((u-.13)/.8))
         title('Debian on Android',960,702,66,gold,440,True,ease((u-.58)/.7))
@@ -165,16 +160,16 @@ def render(t):
 
 if '--poster' in sys.argv:
     out=np.full((H,W,3),6,np.uint8)
-    field(4.7,.8,836,.96)
+    rings(4.7,1240,540,772,.68)
     screen(shell.at(18.9),1318,477,1050,-14,3,-3)
-    screen(phone.at(3.9),953,627,355,13,0,4)
+    screen(orbit.at(4.8),988,587,402,13,0,4)
     logo(1,188,288,69)
     title('TermFold',90,494,130,white,625)
     title('Debian on Android',96,632,58,gold,460)
     cv.imwrite('docs/media/poster.png',out)
     cv.imwrite('docs/media/social-preview.png',cv.resize(out[36:1044],(1200,630),interpolation=cv.INTER_AREA))
 elif '--proof' in sys.argv:
-    for i,t in enumerate([1,3.6,4.6,5.3,7,9,10.9,13.3,15.5,18,19,20.3,21,22.9,25,28]):
+    for i,t in enumerate([1,3.6,4.6,5.3,7,9,10.9,12.4,13.9,14.9,16,18,20.3,22.9,25,28]):
         cv.imwrite(str(work/('p%02d.jpg'%i)),cv.resize(render(t),(480,270),interpolation=cv.INTER_AREA))
 else:
     argv='ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -i .work/signal.wav -af volume=-1.4dB -c:v libx264 -crf 16 -preset veryfast -threads 5 -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 224k .work/launch.mp4'

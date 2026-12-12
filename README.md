@@ -9,13 +9,13 @@ A tiled Debian workspace for Android phones and tablets. Run a shell, review an 
 <a href="docs/media/termfold-promo.mp4">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/poster.png">
-    <img src="docs/media/termfold-demo.gif" alt="TermFold on Android, from the first project to tiled shells and agent approvals">
+    <img src="docs/media/termfold-demo.gif" alt="TermFold on Android, from a Debian package search to launching a Linux app and tiling shells">
   </picture>
 </a>
 
 [Watch the 30-second launch film with sound](docs/media/termfold-promo.mp4) · [Phone](docs/screenshots/phone.png) · [Tablet](docs/screenshots/terminal.png) · [ACP chat](docs/screenshots/chat.png)
 
-Recorded on an Android emulator running the development build. The signal meters are a Bash animation. Studio is a scripted ACP demo agent.
+The film shows a real phone installing Orbit, a small X11 graphics demo built for the shoot. The shell scenes were recorded on an emulator. Some sequences are sped up.
 
 ## Moving from 2.3
 
@@ -27,11 +27,11 @@ Recorded on an Android emulator running the development build. The signal meters
 
 ## Linux apps
 
-Choose **Apps → Import** to pick a local `.deb` or type 2 `.AppImage` from Android storage. Review the executable or launcher name, turn off **Graphical app** for terminal tools, then tap **Install**. Import only trusted files. Packages can run installation scripts and apps share access to your Debian files.
+Choose **Apps → + Install → File** to pick a local `.deb` or type 2 `.AppImage` from Android storage. Choose **URL** for a direct HTTPS download (up to 2 GB). Review the executable or launcher name, turn off **Graphical app** for terminal tools, then tap **Install**. Import only trusted files. Packages can run installation scripts and apps share access to your Debian files.
 
 Choose a build for the device’s Debian architecture. Most phones use **arm64**. A Debian package marked **all** can also be installed. An **amd64** or **x86_64** download needs an x86-64 device. AppImages are extracted inside TermFold and launched through `AppRun` without FUSE. Allow space for extraction. Missing dependencies and desktop tools may need a network connection. Removing an imported app leaves the original file in storage.
 
-Open **Apps** and select a suggestion, or tap **+ Install** and enter a Debian package and its executable. For example, install `x11-apps` with the executable `xclock`. Turn off **Graphical app** for terminal tools such as `htop`. Tap an installed app to open it, or **Pin** to request an Android home-screen shortcut.
+Open **Apps → + Install** to search Debian package names. Use the arrows to browse 24 results per page. Refresh loads the latest Debian index. The store caches the [Debian 13 icon archive](https://deb.debian.org/debian/dists/trixie/main/dep11/) on first use (about 7 MB). Packages without artwork use a fallback icon. The terminal icon lets you enter a package and executable manually. Some results are libraries without launchers. For example, install `x11-apps` with the executable `xclock`. Turn off **Graphical app** for terminal tools such as `htop`. Tap an installed app to open it, or use **⋮ → Pin to home screen** to request an Android home-screen shortcut.
 
 Apps run inside the same Debian environment and share its files. The first graphical install downloads X11, Openbox, fonts and Mesa. On the test emulator, xclock and dependencies downloaded 107 MB and used 438 MB once installed. Apps that require privileged services, a particular GPU, audio devices or a full desktop may fail.
 
