@@ -36,6 +36,10 @@ internal data class PackageProgress(val stage: String, val fraction: Float? = nu
     }
 }
 
+internal fun needsRegularUser(script: String, executable: String?): Boolean =
+    script == "termfold-display.sh" && executable?.substringAfterLast('/') in
+        setOf("vlc", "cvlc", "qvlc", "nvlc", "rvlc")
+
 internal object LinuxApps {
     val suggestions = listOf(
         LinuxApp("firefox-esr","firefox-esr",true), LinuxApp("inkscape","inkscape",true),
@@ -92,7 +96,9 @@ internal object LinuxApps {
     fun process(c: Context, script: String, vararg args: String): Process {
         val code = c.assets.open(script).bufferedReader().use { it.readText() }.replace("\r\n","\n")
         val argv = listOf("/bin/bash","-c",code,"termfold") + args
-        return ProcessBuilder(ProotCommand.build(c,argv)).apply {
+        // The fourth display argument is the resolved executable, including absolute .desktop paths.
+        val asNobody = needsRegularUser(script, args.getOrNull(3))
+        return ProcessBuilder(ProotCommand.build(c,argv, asNobody = asNobody)).apply {
             environment().clear()
             environment().putAll(ProotCommand.hostEnvironment(c))
             redirectErrorStream(true)

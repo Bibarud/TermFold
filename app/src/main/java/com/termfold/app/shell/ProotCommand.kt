@@ -68,6 +68,7 @@ object ProotCommand {
         guestCwd: String? = null,
         pathPrefix: String? = null,
         extraEnv: Map<String, String> = emptyMap(),
+        asNobody: Boolean = false,
     ): List<String> {
         // The resolver is bound into the guest, so refresh it for whichever network is current.
         runCatching { ShellRuntime.writeHostFiles(context) }
@@ -79,7 +80,9 @@ object ProotCommand {
             // Report the host UID/GID as root so apt and dpkg work without sudo, and so package
             // maintainer scripts that chown or chmod behave. This is PRoot faking identity, not a
             // privilege escalation.
-            "-0",
+            // Some desktop clients refuse UID 0. Debian's nobody has a passwd entry,
+            // unlike the Android app UID. Both modes keep the same Android sandbox.
+            *(if (asNobody) arrayOf("-i", "65534:65534") else arrayOf("-0")),
 
             // PRoot's scratch space; its compiled-in default is a Termux path.
             "-w", guestCwd ?: ShellConfig.GUEST_HOME,
@@ -124,7 +127,7 @@ object ProotCommand {
             // app's environment would leak Android paths into the guest.
             "/usr/bin/env", "-i",
         )
-        guestEnvironment(ShellPaths.rootfsDir(context), guestCwd).forEach { (key, value) ->
+        guestEnvironment(ShellPaths.rootfsDir(context), guestCwd, asNobody).forEach { (key, value) ->
             // Some guests (Node-based npx agents) bring their own toolchain directory that has
             // to sit ahead of the system one.
             if (key == "PATH" && !pathPrefix.isNullOrBlank()) {
@@ -226,14 +229,15 @@ object ProotCommand {
      * `TERMUX_*` variables are deliberately absent: Termux's own binaries read them to locate
      * their prefix, and the guest must not be told it is running under Termux.
      */
-    fun guestEnvironment(rootfs: File? = null, cwd: String? = null): Map<String, String> = buildMap {
+    fun guestEnvironment(rootfs: File? = null, cwd: String? = null, asNobody: Boolean = false): Map<String, String> = buildMap {
         // /opt/node/bin first: Node and every `npm install -g` CLI (claude, codex, ...) live there,
         // ahead of the on-demand installer shims in /usr/local/bin that stand in until then.
         put("PATH", "/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
         put("HOME", ShellConfig.GUEST_HOME)
         put("PWD", cwd?.takeIf { it.startsWith('/') } ?: ShellConfig.GUEST_HOME)
-        put("LOGNAME", "root")
-        if (rootfs != null && File(rootfs, "run/user/0").isDirectory) put("XDG_RUNTIME_DIR", "/run/user/0")
+        val user = if (asNobody) "nobody" else "root"
+        put("LOGNAME", user)
+        if (!asNobody && rootfs != null && File(rootfs, "run/user/0").isDirectory) put("XDG_RUNTIME_DIR", "/run/user/0")
 
         // xterm-256color matches what TerminalView renders. TUIs such as OpenCode and Pi probe
         // for it; without it they fall back to a dumb terminal and lose colour and cursor keys.
@@ -264,7 +268,7 @@ object ProotCommand {
 
         // npm, pip and cargo install under $HOME, which is inside the persistent rootfs.
         put("TMPDIR", "/tmp")
-        put("USER", "root")
+        put("USER", user)
         put("SHELL", ShellConfig.GUEST_SHELL)
 
         // PRoot needs its own scratch directory inside the guest too.

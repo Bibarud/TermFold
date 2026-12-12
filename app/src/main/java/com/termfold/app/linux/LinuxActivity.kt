@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import com.termfold.app.ui.theme.TermFoldIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import com.termfold.app.core.Folder
 import com.termfold.app.core.Session
 import com.termfold.app.shell.*
@@ -57,6 +59,44 @@ class LinuxActivity : android.app.Activity() {
 
 class LinuxWindowActivity : ComponentActivity() {
     private var display: Desktop? = null
+    private var camera by mutableStateOf<Job?>(null)
+    private var microphone by mutableStateOf<Job?>(null)
+    internal fun stopInputs() {
+        camera?.cancel()
+        microphone?.cancel()
+        camera = null
+        microphone = null
+    }
+    override fun onPause() {
+        stopInputs()
+        super.onPause()
+    }
+    private fun enableInput(video: Boolean) {
+        val current = display ?: return
+        val dir = current.mediaDir ?: return
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        val job = lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                if (video) streamDesktopCamera(applicationContext,dir) else recordDesktopAudio(dir)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("TermFoldMedia","Input unavailable",e)
+                runOnUiThread {
+                    android.widget.Toast.makeText(this@LinuxWindowActivity,"Input unavailable",android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        if (video) camera = job else microphone = job
+        job.invokeOnCompletion {
+            runOnUiThread {
+                if (camera === job) camera = null
+                if (microphone === job) microphone = null
+            }
+        }
+    }
+    var testing = false
+        private set
     private var pendingLink by mutableStateOf<java.net.URI?>(null)
 
     fun requestLink(link: java.net.URI) {
@@ -134,12 +174,18 @@ class LinuxWindowActivity : ComponentActivity() {
                     val mobileSites = remember { app.firefox && settings.getBoolean(mobileKey,phone) }
                     val scalePercent = remember { settings.getInt(scaleKey,100) }
                     var sizing by remember { mutableStateOf(false) }
+                    val cameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                    ) { granted -> if (granted) lifecycleScope.launch { lifecycle.withResumed { enableInput(true) } } }
+                    val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                    ) { granted -> if (granted) lifecycleScope.launch { lifecycle.withResumed { enableInput(false) } } }
                     if (sizing) {
                         var value by remember { mutableIntStateOf(settings.getInt(scaleKey,100)) }
                         var mobile by remember { mutableStateOf(settings.getBoolean(mobileKey,phone)) }
-                        AlertDialog(onDismissRequest={ sizing=false }, title={ Text("Display size") },
+                        AlertDialog(onDismissRequest={ sizing=false }, title={ Text("Display and devices") },
                             shape=androidx.compose.ui.graphics.RectangleShape, text={
-                                Column {
+                                Column(Modifier.verticalScroll(rememberScrollState())) {
                                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                         TextButton({ value-=10 },enabled=value>70) { Text("−") }
                                         Text("$value%",Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -150,6 +196,23 @@ class LinuxWindowActivity : ComponentActivity() {
                                         androidx.compose.material3.Switch(mobile,{ mobile=it })
                                     }
                                     Text("Applies next time this app opens.")
+                                    HorizontalDivider(Modifier.padding(vertical=12.dp))
+                                    Text("Inputs are shared with your Linux environment until you leave this window.")
+                                    TextButton({
+                                        if (microphone != null) microphone?.cancel()
+                                        else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                                    },enabled = display?.mediaDir?.resolve("input")?.exists() == true) {
+                                        Text(if (microphone == null) "Enable microphone" else "Stop microphone")
+                                    }
+                                    TextButton({
+                                        if (camera != null) camera?.cancel()
+                                        else cameraPermission.launch(android.Manifest.permission.CAMERA)
+                                    },enabled = display?.mediaDir != null) {
+                                        Text(if (camera == null) "Enable camera" else "Stop camera")
+                                    }
+                                    if (camera != null) androidx.compose.foundation.text.selection.SelectionContainer {
+                                        Text("/tmp/${display?.mediaDir?.name}/camera.mjpeg")
+                                    }
                                 }
                             },confirmButton={ TextButton({
                                 val editor = settings.edit().putInt(scaleKey,value)
@@ -161,6 +224,8 @@ class LinuxWindowActivity : ComponentActivity() {
                     // null means the desktop has not yet drawn application content.
                     var childError by remember { mutableStateOf<String?>(null) }
                     var status by remember { mutableStateOf<String?>(null) }
+                    var attempt by remember { mutableIntStateOf(0) }
+                    var repairRequest by remember { mutableIntStateOf(0) }
                     Box(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize().background(Palette.Bg)
                             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
@@ -168,7 +233,27 @@ class LinuxWindowActivity : ComponentActivity() {
                                 Spacer(Modifier.width(12.dp))
                                 LauncherIcon(entry.name, app.bin, resolved, 28.dp, entry.name)
                                 Spacer(Modifier.weight(1f))
-                                IconButton({ sizing=true }) { Icon(TermFoldIcons.Sliders,"Display size",tint=Palette.Text) }
+                                RepairAction(app.pkg, status?.takeIf { it.isNotBlank() } ?: childError.orEmpty(),
+                                    repairRequest, test = { restart ->
+                                        if (restart) {
+                                            stopInputs()
+                                            display?.close()
+                                            display = null
+                                            status = null
+                                            childError = null
+                                            attempt++
+                                        }
+                                        testing = true
+                                        try {
+                                            withTimeoutOrNull(45000) {
+                                                while (status == null) delay(200)
+                                                if (restart) delay(1500)
+                                                if (status == "" && childError == null) display?.snapshot() else null
+                                            }
+                                        } finally { testing = false }
+                                    })
+                                IconButton({ sizing=true }) { Icon(TermFoldIcons.Sliders,"Display size and devices",
+                                    tint=if (camera != null || microphone != null) Palette.Accent else Palette.Text) }
                                 IconButton({
                                     pointer=!pointer
                                     display?.showPointer(pointer)
@@ -183,18 +268,27 @@ class LinuxWindowActivity : ComponentActivity() {
                                 val density = LocalDensity.current
                                 val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                                 val overlap = (WindowInsets.ime.getBottom(density) - safe.getBottom(density)).coerceAtLeast(0)
-                                AndroidView(factory={ Desktop(this@LinuxWindowActivity,entry,when { firefoxMode==true -> "firefox"; electron==true -> "electron"; else -> "standard" },scalePercent,mobileSites,pointer,{ if (childError == null) childError=it }) { status=it }.also { display=it } },
-                                    modifier=Modifier.fillMaxSize(),
-                                    update = { it.keyboardOverlap(overlap) })
+                                key(attempt) {
+                                    val generation = attempt
+                                    AndroidView(factory={
+                                        Desktop(this@LinuxWindowActivity,entry,when {
+                                            firefoxMode==true -> "firefox"
+                                            electron==true -> "electron"
+                                            else -> "standard"
+                                        },scalePercent,mobileSites,pointer,{
+                                            if (attempt == generation && childError == null) childError=it
+                                        }) { if (attempt == generation) status=it }.also { display=it }
+                                    }, modifier=Modifier.fillMaxSize(), update = { it.keyboardOverlap(overlap) })
+                                }
                                 val failure=status?.takeIf { it.isNotBlank() }
                                 if (failure != null) Column(Modifier.fillMaxSize().background(Palette.Bg)
                                     .verticalScroll(rememberScrollState()).padding(12.dp)) {
-                                    RepairAction(app.pkg,failure)
+                                    RepairButton { repairRequest++ }
                                     Text(failure,color=Palette.TextDim)
                                 } else if (childError != null) {
                                     Row(Modifier.fillMaxWidth().background(Palette.Bg),
                                         verticalAlignment=Alignment.CenterVertically) {
-                                        RepairAction(app.pkg,childError.orEmpty())
+                                        RepairButton { repairRequest++ }
                                         Spacer(Modifier.weight(1f))
                                         IconButton({ childError=null }) { Icon(TermFoldIcons.Close,"Dismiss",tint=Palette.Text) }
                                     }
@@ -235,6 +329,9 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
     private val repaints = Channel<Unit>(Channel.CONFLATED)
     private val bounds=RectF()
     @Volatile private var process: Process? = null
+    @Volatile var mediaDir: File? = null
+        private set
+    private var sound: Job? = null
     @Volatile private var closed=false
     @Volatile private var renderer: Process? = null
     @Volatile private var frame: Framebuffer?=null
@@ -314,6 +411,8 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
         }
         val log=java.util.concurrent.atomic.AtomicReference("")
         try {
+            runCatching { android.system.Os.mkfifo(File(dir,"camera.mjpeg").path, 384) }
+            mediaDir = dir
             runCatching { startRenderer(dir) }.onFailure { android.util.Log.w("TermFoldGL","GPU bridge unavailable",it) }
             if (closed) return@coroutineScope
             val fast = android.os.Build.VERSION.SDK_INT >= 30 &&
@@ -330,7 +429,14 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
             if (closed) { p.outputStream.close(); return@coroutineScope }
             launch {
                 runCatching { p.inputStream.bufferedReader().forEachLine { if(it.isNotBlank()) {
-                    if (it.startsWith("TermFoldURL:")) {
+                    if (it == "TermFoldAudio: ready") {
+                        if (!closed && sound == null) sound = launch(Dispatchers.IO) {
+                            try { playDesktopAudio(dir) }
+                            catch (e: Exception) {
+                                if (!closed) android.util.Log.w("TermFoldMedia","Audio unavailable",e)
+                            }
+                        }
+                    } else if (it.startsWith("TermFoldURL:")) {
                         desktopLink(it)?.let { link -> post { if (!closed) host.requestLink(link) } }
                     } else if (it.startsWith("TermFoldGL:")) {
                         android.util.Log.i("TermFoldGL",it.take(200))
@@ -389,7 +495,11 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
             if (!closed) {
                 // The launcher records a successful client exit before tearing down X.
                 if (File(dir, "client-closed").isFile) {
-                    post { host.finish() }
+                    post {
+                        if (isAttachedToWindow) {
+                            if (host.testing) status("App closed during verification.") else host.finish()
+                        }
+                    }
                     return@coroutineScope
                 }
                 delay(150)
@@ -407,6 +517,9 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
     }
     fun close() {
         closed=true
+        mediaDir = null
+        sound?.cancel()
+        host.runOnUiThread { if (isAttachedToWindow) host.stopInputs() }
         post {
             removeCallbacks(reveal)
             removeCallbacks(hold)
@@ -422,6 +535,16 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
         runCatching { socket.shutdownInput() }
         runCatching { socket.shutdownOutput() }
         runCatching { socket.close() }
+    }
+    // Read only this guest's framebuffer, never the Android display or the repair chat.
+    suspend fun snapshot(): Bitmap? = withContext(Dispatchers.Default) {
+        val source = frame ?: return@withContext null
+        if (closed || !source.hasContent()) return@withContext null
+        val scale = minOf(1f, 1280f / maxOf(source.width, source.height))
+        val bitmap = Bitmap.createBitmap((source.width * scale).toInt().coerceAtLeast(1),
+            (source.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        source.draw(Canvas(bitmap), 0f, 0f, scale, Paint(Paint.FILTER_BITMAP_FLAG))
+        bitmap.takeUnless { closed }
     }
     @androidx.annotation.RequiresApi(30)
     private fun readFrames(endpoint: File, fb: Framebuffer) {

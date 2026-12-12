@@ -4,6 +4,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LinuxAppTest {
+    @Test fun visualTestRequestsAreOnlyRecognizedAtEndOfLatestAgentReply() {
+        val reply = com.termfold.app.acp.AcpItem.AgentText(1, "Please check the launcher.\n[test-app]\n")
+        val user = com.termfold.app.acp.AcpItem.UserMessage(2, "[test-app]", emptyList())
+        assertTrue(requestedTest(listOf(reply)))
+        assertFalse(requestedTest(listOf(user)))
+        assertFalse(requestedTest(listOf(reply, user)))
+        assertFalse(requestedTest(listOf(reply.copy(text = "[test-app] is the marker"))))
+        assertFalse(requestedTest(emptyList()))
+        val ready = com.termfold.app.acp.AcpUiState(
+            phase = com.termfold.app.acp.AcpPhase.READY, acceptsImages = true, items = listOf(reply))
+        assertEquals(1L, autoRequest(ready, null, 3))
+        assertNull(autoRequest(ready, 1L, 2))
+        assertNull(autoRequest(ready, null, 0))
+        assertNull(autoRequest(ready.copy(agentBusy = true), null, 3))
+        assertNull(autoRequest(ready.copy(restoring = true), null, 3))
+        assertNull(autoRequest(ready.copy(acceptsImages = false), null, 3))
+    }
+
+    @Test fun retestErrorsAreRedactedBeforeReview() {
+        assertEquals("VLC failed\n[redacted]\n[link]",
+            repairDetail("VLC failed\nAuthorization: Bearer private\nhttps://example.org/private"))
+    }
+
+    @Test fun vlcIdentityOnlyAppliesToDisplayLaunches() {
+        for (command in listOf("vlc", "/usr/bin/vlc", "/usr/bin/qvlc", "cvlc")) {
+            assertTrue(needsRegularUser("termfold-display.sh", command))
+            assertFalse(needsRegularUser("termfold-app-install.sh", command))
+        }
+        assertFalse(needsRegularUser("termfold-display.sh", "/usr/bin/vlc-wrapper"))
+        assertFalse(needsRegularUser("termfold-display.sh", "opencode-rune"))
+        assertFalse(needsRegularUser("termfold-inspect.sh", null))
+        assertTrue("65534" in repairDraft("vlc", "App ended"))
+        assertFalse("65534" in repairDraft("firefox-esr", "App ended"))
+    }
+
     @Test fun desktopLinksPreserveDownloadsAndRejectUnsafeTargets() {
         val url = "https://example.org/releases/rune-arm64.deb?v=2&x=a%20b#download"
         assertEquals(url, desktopLink("TermFoldURL:$url")?.toASCIIString())

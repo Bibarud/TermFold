@@ -15,7 +15,8 @@ local_file=${4:-}
 image_id=${5:-}
 deps=()
 if [ "$3" = desktop ]; then
-  deps=(tigervnc-standalone-server xauth openbox dbus-x11 fonts-dejavu-core libgl1-mesa-dri libxkbcommon-x11-0 libgtk-3-0t64 libasound2t64 libgbm1 libnss3 libxss1 libxtst6)
+  deps+=(pulseaudio libasound2-plugins)
+  deps+=(tigervnc-standalone-server xauth openbox dbus-x11 fonts-dejavu-core libgl1-mesa-dri libxkbcommon-x11-0 libgtk-3-0t64 libasound2t64 libgbm1 libnss3 libxss1 libxtst6)
 fi
 if [ -n "$image_id" ]; then
   [[ "$image_id" =~ ^[a-f0-9-]{36}$ && "$6" =~ ^[0-9]+$ ]] || exit 1
@@ -26,6 +27,11 @@ install_packages() {
   local rc
   "${cmd[@]}" "$@" && return 0
   rc=$?
+  if [ "$(dpkg-query -W -f='${db:Status-Status}' pulseaudio 2>/dev/null)" = half-configured ] &&
+     getent passwd pulse >/dev/null; then
+    dpkg --configure pulseaudio || return "$rc"
+    "${cmd[@]}" "$@" && return 0
+  fi
   # Debian adduser may create tss, then fail setting its comment because Android
   # disallows the hard link used by usermod. The postinst skips existing users.
   if [ "$(dpkg-query -W -f='${db:Status-Status}' tpm-udev 2>/dev/null)" = half-configured ] &&

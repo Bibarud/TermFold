@@ -21,6 +21,10 @@ export DISPLAY=:$display XAUTHORITY=$dir/auth
 export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb
 export QT_X11_NO_MITSHM=1
 umask 077
+if [ "$USER" = nobody ]; then
+  mkdir -m 700 "$dir/runtime"
+  export XDG_RUNTIME_DIR="$dir/runtime"
+fi
 touch "$XAUTHORITY"
 xauth -f "$XAUTHORITY" add "$DISPLAY" . "$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')"
 # XDamage already identifies changed rows for the shared viewer.
@@ -67,6 +71,33 @@ openbox --sm-disable --config-file "$dir/window.xml" >/dev/null 2>&1 &
 exec 3<&0
 cat <&3 >/dev/null &
 watcher=$!
+export TERMFOLD_CAMERA="$dir/camera.mjpeg"
+# One private PulseAudio server per display. No TCP listener or host device access.
+if command -v pulseaudio >/dev/null; then
+  export PULSE_RUNTIME_PATH="$dir/pulse" PULSE_SERVER="unix:$dir/pulse/native"
+  mkdir -m 700 "$PULSE_RUNTIME_PATH"
+  pulseaudio -n --use-pid-file=no --disable-shm=yes --exit-idle-time=-1 \
+    -L "module-native-protocol-unix socket=$dir/pulse/native auth-anonymous=1" \
+    -L "module-pipe-sink sink_name=android file=$dir/output rate=48000 channels=2 format=s16le" \
+    -L "module-pipe-source source_name=android_mic file=$dir/input rate=48000 channels=1 format=s16le" \
+    -L "module-suspend-on-idle timeout=1" >"$dir/audio.log" 2>&1 &
+  audio=$!
+  for i in {1..50}; do
+    [ -p "$dir/output" ] && [ -S "$dir/pulse/native" ] && break
+    kill -0 "$audio" 2>/dev/null || break
+    sleep .04
+  done
+  if [ -p "$dir/output" ]; then
+    export PULSE_SINK=android PULSE_SOURCE=android_mic
+    printf '%s\n' 'TermFoldAudio: ready'
+    if [ -e /usr/share/alsa/alsa.conf.d/50-pulseaudio.conf ]; then
+      printf '%s\n' '</usr/share/alsa/alsa.conf>' 'pcm.!default { type pulse }' 'ctl.!default { type pulse }' > "$dir/alsa.conf"
+      export ALSA_CONFIG_PATH="$dir/alsa.conf"
+    fi
+  else
+    unset PULSE_SERVER PULSE_RUNTIME_PATH
+  fi
+fi
 # Debian's generic xdg-open honours BROWSER even when the caller uses
 # /usr/bin/xdg-open directly and captures stdout (e.g. Rune's updater).
 # Keep requests local to this display and pass the URL as data, never shell code.
@@ -83,6 +114,16 @@ fi
 # Scope the explicit, one-launch Firefox workaround to the browser process.
 client_env=()
 case "${bin##*/}" in
+  vlc|cvlc|qvlc|nvlc|rvlc)
+    # Under PRoot, VLC's executable-relative lookup can resolve to an Android
+    # host path. Use Debian's actual multiarch directory for plugin discovery.
+    for plugins in /usr/lib/*-linux-gnu*/vlc/plugins; do
+      if [ -d "$plugins" ]; then
+        export VLC_PLUGIN_PATH="$plugins"
+        break
+      fi
+    done
+    ;;
   firefox|firefox-esr)
     # Use a single CSS scale instead of multiplying GTK and Firefox DPI.
     # Default preferences apply to this process only. Keep the user's profile intact.
@@ -105,6 +146,9 @@ dbus-run-session -- "${client_env[@]}" "$bin" "${args[@]}" </dev/null &
 client=$!
 result=0
 wait -n -p finished "$client" "$server" "$watcher" || result=$?
+if [ "${finished:-}" = "$client" ] && [ "$result" != 0 ]; then
+  printf 'Application exited with status %s\n' "$result" >&2
+fi
 if [ "${finished:-}" = "$client" ] && [ "$result" = 0 ]; then
   : > "$dir/client-closed"
 fi

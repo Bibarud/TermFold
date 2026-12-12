@@ -1,0 +1,1 @@
+VLC now launches without simulated root and finds Debian plugins. Linux desktop windows support PulseAudio playback, optional microphone input and an experimental MJPEG camera stream. ACP agents can request visual retests with session approval. Camera and microphone capture are untested.

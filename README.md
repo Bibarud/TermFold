@@ -87,9 +87,19 @@ Each Linux launcher opens in its own Android task. Tap the same icon in Apps or 
 
 ## Troubleshoot Linux apps
 
+**VLC.** Launch VLC from Apps. TermFold starts its desktop session with a simulated nonzero user ID and finds Debian's VLC plugins directly. The regular terminal still uses simulated root for package management.
+
+**Audio and devices.** New graphical installations include PulseAudio and the ALSA plugins. For an existing installation without audio, run `apt-get update && apt-get install --no-install-recommends pulseaudio libasound2-plugins` in a shell and reopen the app. If Debian creates the pulse account but fails while setting its comment, run `dpkg --configure pulseaudio`. Linux apps using this display's PulseAudio server or the default ALSA output play through Android media audio.
+
+Use the sliders in the Linux window to enable the microphone or camera for that session. Android asks for permission. Both inputs stop when the activity pauses. Only enable them with trusted Linux software because processes share the same Debian environment. Use the PulseAudio source `android_mic` for input. For a camera reader that accepts a Motion JPEG stream, use the path shown in the dialog or `$TERMFOLD_CAMERA` inside the launched process. Apps requiring a V4L2 webcam device cannot use this stream directly.
+
 **OpenCode (Rune) updates.** If Rune's Update button reports `xdg-open exit status: 3`, install TermFold Mobile 2.4.5 or later and reopen Rune. Tap **Update**, review the HTTPS destination and choose **Open** to continue on Android. For a Debian package, download the matching architecture, close Rune and import the new `.deb` from **Apps → + Install → File**. Reuse the same package and executable to keep the existing launcher.
 
 Choose **Settings → Repair agent** to pick an ACP agent. When a package operation fails, a graphical app stops unexpectedly or TermFold detects a child process crash, tap **Ask repair agent**. Review the draft, remove any private details and press Send. No report is sent automatically. The agent runs in your Debian home directory and can access your Linux files. Use a trusted agent and review its proposed changes. Permission prompts depend on the agent.
+
+Open the sparkle icon in a Linux window and choose **Auto-test** with an image-capable agent. Save your work first. When the agent ends a response with `[test-app]`, TermFold can restart the app and send its Linux window or startup error back automatically. This stops after three checks, when you turn it off or when you leave the session. A window can contain private data.
+
+For manual checks, **Restart & test** launches the app again. **Check window** captures the current Linux display without restarting it. Review the preview before sharing it. A blank window or failed launch produces a diagnostic instead. A screenshot can show that an app opened, but you still need to test playback and other interactions.
 
 Firefox requests mobile sites by default on phones and desktop sites on tablets. To change this, open the sliders in Firefox’s TermFold toolbar, toggle **Request mobile sites**, then save and close the window with **×**. Reopen Firefox for the change to take effect. Individual sites decide which layout to serve.
 

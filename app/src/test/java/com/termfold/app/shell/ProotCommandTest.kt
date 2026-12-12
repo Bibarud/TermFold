@@ -11,6 +11,22 @@ import java.util.TimeZone
  * name as UTC, so the TZ handed to the guest must work either way.
  */
 class ProotCommandTest {
+    @Test fun vlcEnvironmentKeepsHomeAndAvoidsRootRuntime() {
+        val root = Files.createTempDirectory("desktop-test").toFile()
+        try {
+            root.resolve("run/user/0").mkdirs()
+            val normal = ProotCommand.guestEnvironment(root)
+            val player = ProotCommand.guestEnvironment(root, asNobody = true)
+            assertEquals("/run/user/0", normal["XDG_RUNTIME_DIR"])
+            assertEquals(null, player["XDG_RUNTIME_DIR"])
+            assertEquals(normal["HOME"], player["HOME"])
+            assertEquals("nobody", player["USER"])
+            assertEquals("nobody", player["LOGNAME"])
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun projectEnvironment() {
         val env = ProotCommand.guestEnvironment(cwd = "/root/projects/ledger")
         assertEquals("/root/projects/ledger", env["PWD"])

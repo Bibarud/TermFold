@@ -144,6 +144,7 @@ fun AgentSessionScreen(
     filesOpen: Boolean = false,
     onToggleFiles: () -> Unit = {},
     initialDraft: String = "",
+    verification: (@Composable (AcpClient, AcpUiState) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val key = TerminalHost.sessionKey(folder.id, sessionId)
@@ -221,6 +222,7 @@ fun AgentSessionScreen(
             },
         )
 
+        verification?.invoke(client, state)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             val hasConversation = state.items.isNotEmpty() || state.restoring
             when {
