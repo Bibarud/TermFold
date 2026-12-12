@@ -33,9 +33,17 @@ Choose a build for the device’s Debian architecture. Most phones use **arm64**
 
 Open **Apps** and select a suggestion, or tap **+ Install** and enter a Debian package and its executable. For example, install `x11-apps` with the executable `xclock`. Turn off **Graphical app** for terminal tools such as `htop`. Tap an installed app to open it, or **Pin** to request an Android home-screen shortcut.
 
-Apps run inside the same Debian environment and share its files. The first graphical install downloads X11, Openbox, fonts and Mesa. On the test emulator, xclock and dependencies downloaded 107 MB and used 438 MB once installed. Rendering depends on device access to a compatible Linux graphics driver. Expect software rendering on most phones. Apps that require privileged services, a particular GPU, audio devices or a full desktop may fail.
+Apps run inside the same Debian environment and share its files. The first graphical install downloads X11, Openbox, fonts and Mesa. On the test emulator, xclock and dependencies downloaded 107 MB and used 438 MB once installed. Apps that require privileged services, a particular GPU, audio devices or a full desktop may fail.
 
-Tap the trash icon to uninstall a package. Check the launcher names in the confirmation first. Other packages and personal files stay in place. Android may leave a disabled shortcut on your home screen.
+Tap an icon to launch it. Long-press the icon or use **⋮** to pin it, uninstall it or configure Electron compatibility. Check the launcher names before removing a package. Android may leave a disabled shortcut on the home screen.
+
+### Desktop controls
+
+Swipe vertically to scroll. Hold before moving to drag or select text. The arrow button toggles the mouse pointer. The keyboard opens when a tap reveals a text cursor. The keyboard overlays the app and can cover lower controls. Tap the keyboard button to show or hide it. The sliders button changes the app’s display size on its next launch.
+
+TermFold uses the available display resolution with a 12-megapixel memory limit. On ARM64 it tests OpenGL through a private VirGL server and the Android graphics driver. If the test fails, it falls back to software rendering. TermFold requests the highest refresh rate at the current resolution and sends only changed screen regions. Actual frame rates depend on Android, the Linux app and the amount of screen content changing. Applications can choose their own renderer. Vulkan-only programs may still run on the CPU or fail.
+
+Electron compatibility is optional for each app. It disables Electron’s internal sandbox for that app because the Debian environment runs as simulated root. Only enable it for trusted apps and content. The Android app sandbox stays in effect. No device root is required.
 
 ## First launch
 

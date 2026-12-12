@@ -291,6 +291,10 @@ object TermFoldIcons {
         )
     }
 
+    val Pointer: ImageVector by lazy {
+        stroked("Pointer", "M5,3 L20,13 L13,14 L10,21 Z", width = 1.8f)
+    }
+
     val Keyboard: ImageVector by lazy {
         stroked("Keyboard", "M2,5 H22 V19 H2 Z", "M5,9 h1 M9,9 h1 M13,9 h1 M17,9 h1",
             "M5,12 h1 M9,12 h1 M13,12 h1 M17,12 h1", "M8,15.5 H16", width = 1.6f)

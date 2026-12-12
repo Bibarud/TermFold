@@ -4,7 +4,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,51 +33,70 @@ fun AppsScreen() {
     val status by LinuxApps.message.collectAsState()
     val installed = remember(revision,c) { LinuxApps.list(c) }
     var edit by remember { mutableStateOf<LinuxApp?>(null) }
-    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding=PaddingValues(18.dp)) {
-        item {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Apps", Modifier.weight(1f), color=Palette.Text, style=MaterialTheme.typography.titleLarge)
-                TextButton({ picker.launch(arrayOf("*/*")) }, enabled=!busy) { Text("Import") }
-                Button({ edit=LinuxApp("","",true) }, enabled=!busy, shape=RectangleShape) { Text("+ Install") }
-            }
-            operation?.let { app ->
-                val step by LinuxApps.progress.collectAsState()
-                val fraction = step.fraction
-                Row(Modifier.padding(top=20.dp,bottom=8.dp), verticalAlignment=Alignment.CenterVertically) {
-                    Text(app.bin, Modifier.weight(1f), color=Palette.Text, maxLines=1)
-                    Text(step.stage + (fraction?.let { "  " + (it*100).toInt() + "%" } ?: ""),
-                        color=Palette.Accent, style=MaterialTheme.typography.labelMedium)
+    var options by remember { mutableStateOf<LinuxApp?>(null) }
+    var compatibility by remember { mutableStateOf<LinuxApp?>(null) }
+    val launchers by produceState<Map<String, Launcher>>(emptyMap(), installed, revision) {
+        value = withContext(Dispatchers.IO) { installed.associate { it.id to launcher(c, it) } }
+    }
+    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize().navigationBarsPadding(),
+        contentPadding=PaddingValues(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        item(span={ GridItemSpan(maxLineSpan) }) {
+            Column {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("Apps", Modifier.weight(1f), color=Palette.Text, style=MaterialTheme.typography.titleLarge)
+                    TextButton({ picker.launch(arrayOf("*/*")) }, enabled=!busy) { Text("Import") }
+                    Button({ edit=LinuxApp("","",true) }, enabled=!busy, shape=RectangleShape) { Text("+ Install") }
                 }
-                val bar = Modifier.fillMaxWidth().padding(bottom=14.dp)
-                if (fraction == null) LinearProgressIndicator(bar)
-                else LinearProgressIndicator(progress={ fraction }, modifier=bar)
-            }
-            if (status.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(status,Modifier.weight(1f).padding(vertical=12.dp),color=Palette.Pink,style=MaterialTheme.typography.bodySmall)
-                IconButton({ LinuxApps.message.value = "" }) { Icon(TermFoldIcons.Close,"Dismiss",tint=Palette.Text) }
+                operation?.let { app ->
+                    val step by LinuxApps.progress.collectAsState()
+                    val fraction = step.fraction
+                    Row(Modifier.padding(top=20.dp,bottom=8.dp), verticalAlignment=Alignment.CenterVertically) {
+                        Text(app.bin, Modifier.weight(1f), color=Palette.Text, maxLines=1)
+                        Text(step.stage + (fraction?.let { "  " + (it*100).toInt() + "%" } ?: ""),
+                            color=Palette.Accent, style=MaterialTheme.typography.labelMedium)
+                    }
+                    val bar = Modifier.fillMaxWidth().padding(bottom=14.dp)
+                    if (fraction == null) LinearProgressIndicator(bar)
+                    else LinearProgressIndicator(progress={ fraction }, modifier=bar)
+                }
+                if (status.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(status,Modifier.weight(1f).padding(vertical=12.dp),color=Palette.Pink,style=MaterialTheme.typography.bodySmall)
+                    IconButton({ LinuxApps.message.value = "" }) { Icon(TermFoldIcons.Close,"Dismiss",tint=Palette.Text) }
+                }
             }
         }
         items(installed,key={it.id}) { app ->
-            Row(Modifier.fillMaxWidth().clickable(enabled=operation?.pkg != app.pkg) { c.startActivity(LinuxApps.intent(c,app)) }.heightIn(min=62.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Icon(if (app.desktop) TermFoldIcons.Grid else TermFoldIcons.Terminal,null,tint=Palette.Accent)
-                Text(app.bin,Modifier.weight(1f).padding(horizontal=14.dp),color=Palette.Text)
-                TextButton({ LinuxApps.pin(c,app) },enabled=!busy) { Text("Pin") }
-                IconButton({ removing=app }, enabled=!busy) {
-                    Icon(TermFoldIcons.Trash,"Uninstall " + app.bin,tint=Palette.TextDim)
+            val meta = launchers[app.id]
+            val title = meta?.entry?.name ?: app.bin
+            Box {
+                AppTile(title, app.bin, meta, operation?.pkg != app.pkg,
+                    onOptions={ if (!busy) options=app }) {
+                    c.startActivity(LinuxApps.intent(c,app))
+                }
+                IconButton({ options=app }, enabled=!busy, modifier=Modifier.align(Alignment.TopEnd).size(32.dp)) {
+                    Icon(TermFoldIcons.More,"Options for $title",Modifier.size(18.dp),tint=Palette.TextDim)
                 }
             }
         }
-        item { Text("Discover",Modifier.padding(top=30.dp,bottom=12.dp),color=Palette.Text,style=MaterialTheme.typography.titleMedium) }
-        items(LinuxApps.suggestions.filter { app -> operation?.bin != app.bin && installed.none { it.bin==app.bin } }) { app ->
-            Row(Modifier.fillMaxWidth().clickable(enabled=!busy) { edit=app }.heightIn(min=56.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Icon(if(app.desktop) TermFoldIcons.Grid else TermFoldIcons.Terminal,null,tint=Palette.TextDim)
-                Text(app.bin,Modifier.weight(1f).padding(horizontal=14.dp),color=Palette.Text)
-                Text("+",color=Palette.Accent,style=MaterialTheme.typography.titleLarge)
-            }
-            HorizontalDivider(color=Palette.BorderSoft)
+        item(span={ GridItemSpan(maxLineSpan) }) {
+            Text("Discover",Modifier.padding(top=18.dp,bottom=4.dp),color=Palette.Text,style=MaterialTheme.typography.titleMedium)
         }
+        items(LinuxApps.suggestions.filter { app -> operation?.bin != app.bin && installed.none { it.bin==app.bin } }) { app ->
+            AppTile(app.bin, app.bin, null, !busy) { edit=app }
+        }
+    }
+    options?.let { app ->
+        val meta = launchers[app.id]
+        AlertDialog(onDismissRequest={ options=null },shape=RectangleShape,
+            title={ Text(meta?.entry?.name ?: app.bin) }, confirmButton={},
+            text={ Column {
+                TextButton({ options=null; LinuxApps.pin(c,app,meta) },Modifier.fillMaxWidth()) { Text("Pin to home screen") }
+                if (app.desktop) TextButton({ options=null; compatibility=app },Modifier.fillMaxWidth()) { Text("Electron compatibility") }
+                TextButton({ options=null; removing=app },Modifier.fillMaxWidth()) { Text("Uninstall",color=Palette.Pink) }
+            } })
+    }
+    compatibility?.let { app ->
+        ElectronDialog(app, onDismiss={ compatibility=null }, onChoice={ compatibility=null })
     }
     removing?.let { app ->
         val names = installed.filter { it.pkg == app.pkg }.joinToString { it.bin }
@@ -131,4 +155,49 @@ fun AppsScreen() {
             dismissButton={TextButton({edit=null}) { Text("Cancel") }},
             confirmButton={TextButton({edit=null; LinuxApps.install(c,app)},enabled=app.valid && !busy) { Text("Install") }})
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppTile(title: String, bin: String, meta: Launcher?, enabled: Boolean,
+    onOptions: (() -> Unit)? = null, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().combinedClickable(enabled=enabled,onLongClick=onOptions,onClick=onClick)
+        .padding(vertical=12.dp,horizontal=4.dp), horizontalAlignment=Alignment.CenterHorizontally) {
+        val icon = meta?.bitmap
+        if (icon != null) Image(icon.asImageBitmap(),null,Modifier.size(52.dp))
+        else {
+            val symbol = when (bin) {
+                "xclock" -> TermFoldIcons.History
+                "mousepad" -> TermFoldIcons.Pencil
+                "galculator" -> TermFoldIcons.Grid
+                "gimp" -> TermFoldIcons.Image
+                "htop" -> TermFoldIcons.Console
+                "nvim" -> TermFoldIcons.Terminal
+                "nano" -> TermFoldIcons.FileText
+                "mc" -> TermFoldIcons.Folder
+                else -> null
+            }
+            Box(Modifier.size(52.dp).background(Palette.Field), contentAlignment=Alignment.Center) {
+                if (symbol != null) Icon(symbol,null,Modifier.size(29.dp),tint=Palette.Accent)
+                else Text(title.take(2).uppercase(),color=Palette.Accent,style=MaterialTheme.typography.titleLarge)
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(title, color=Palette.Text, textAlign=TextAlign.Center, maxLines=2, overflow=TextOverflow.Ellipsis,
+            style=MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun ElectronDialog(app: LinuxApp, onDismiss: () -> Unit, onChoice: (Boolean) -> Unit) {
+    val prefs = LocalContext.current.getSharedPreferences("linux_display",0)
+    fun choose(value: Boolean) {
+        prefs.edit().putBoolean(app.id, value).apply()
+        onChoice(value)
+    }
+    AlertDialog(onDismissRequest=onDismiss,shape=RectangleShape,
+        title={ Text("Electron compatibility") },
+        text={ Text("Run " + app.bin + " without Electron’s internal sandbox? Only enable this for trusted apps. Web content could access your Linux files.") },
+        confirmButton={ TextButton({ choose(true) }) { Text("Enable") } },
+        dismissButton={ TextButton({ choose(false) }) { Text("Keep sandbox") } })
 }

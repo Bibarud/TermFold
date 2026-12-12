@@ -5,34 +5,62 @@ display=$1
 dir=$2
 geometry=$3
 bin=$4
+dpi=${5:-96}
+export QT_FONT_DPI=$dpi
+export GDK_DPI_SCALE="$(awk -v dpi="$dpi" 'BEGIN {printf "%.2f", dpi/96}')"
+export WINIT_X11_SCALE_FACTOR="$GDK_DPI_SCALE"
+args=()
+if [ "${6:-}" = electron ]; then
+  args=(--no-sandbox --disable-dev-shm-usage --ozone-platform=x11
+        --disable-breakpad --disable-crash-reporter --force-device-scale-factor="$GDK_DPI_SCALE")
+  if [ "$bin" = /usr/share/code/code ] || [ "$bin" = /usr/bin/code ]; then
+    args+=(--user-data-dir="$HOME/.config/Code")
+  fi
+fi
 export DISPLAY=:$display XAUTHORITY=$dir/auth
 export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb
 export QT_X11_NO_MITSHM=1
 umask 077
 touch "$XAUTHORITY"
 xauth -f "$XAUTHORITY" add "$DISPLAY" . "$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')"
-Xtigervnc "$DISPLAY" -geometry "$geometry" -depth 24 -nolisten tcp -auth "$XAUTHORITY" \
-  -rfbport -1 -rfbunixpath "$dir/view" -rfbunixmode 0600 -SecurityTypes None -localhost -AlwaysShared -noreset &
+Xtigervnc "$DISPLAY" -dpi "$dpi" -FrameRate "${7:-60}" -geometry "$geometry" -depth 24 -nolisten tcp -auth "$XAUTHORITY" \
+  -rfbport -1 -rfbunixpath "$dir/view" -rfbunixmode 0600 -SecurityTypes None -localhost -AlwaysShared -noreset >"$dir/xlog" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; rm -f "$dir/auth" "$dir/window.xml" "$dir/view"; rmdir "$dir" 2>/dev/null || true' EXIT
 for i in {1..200}; do
   [ -S "/tmp/.X11-unix/X$display" ] && [ -S "$dir/view" ] && break
-  kill -0 "$server" || exit 1
+  kill -0 "$server" || { tail -n 5 "$dir/xlog"; exit 1; }
   sleep .05
 done
 [ -S "$dir/view" ] || { echo "Display unavailable"; exit 1; }
 cat > "$dir/window.xml" <<'EOF'
 <openbox_config xmlns="http://openbox.org/3.4/rc">
   <applications>
-    <application class="*" type="normal"><maximized>yes</maximized></application>
+    <application class="*" type="normal"><decor>no</decor><maximized>yes</maximized></application>
   </applications>
 </openbox_config>
 EOF
-openbox --sm-disable --config-file "$dir/window.xml" &
+accel=software
+if [ -S "$dir/gpu" ] && [ -x "$dir/probe" ]; then
+  if LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=virpipe VTEST_SOCKET_NAME="$dir/gpu" timeout 5 "$dir/probe" >"$dir/result" 2>&1; then
+    export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=virpipe VTEST_SOCKET_NAME="$dir/gpu"
+    accel=$(head -n 1 "$dir/result")
+  else
+    echo "TermFoldGL: probe failed $?"
+    tail -n 10 "$dir/result" | sed 's/^/TermFoldGL: /'
+  fi
+fi
+echo "TermFoldGL: $accel"
+if [ "${6:-}" = electron ]; then
+  if [ "$accel" = software ]; then args+=(--disable-gpu)
+  else args+=(--use-gl=angle --use-angle=gles --ignore-gpu-blocklist --enable-gpu-rasterization)
+  fi
+fi
+openbox --sm-disable --config-file "$dir/window.xml" >/dev/null 2>&1 &
 # EOF on the pipe means the Android activity closed or its process died.
 exec 3<&0
 cat <&3 >/dev/null &
 watcher=$!
-dbus-run-session -- "$bin" </dev/null &
+dbus-run-session -- "$bin" "${args[@]}" </dev/null &
 client=$!
 wait -n "$client" "$server" "$watcher"

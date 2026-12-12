@@ -15,7 +15,7 @@ local_file=${4:-}
 image_id=${5:-}
 deps=()
 if [ "$3" = desktop ]; then
-  deps=(tigervnc-standalone-server xauth openbox dbus-x11 fonts-dejavu-core libgl1-mesa-dri)
+  deps=(tigervnc-standalone-server xauth openbox dbus-x11 fonts-dejavu-core libgl1-mesa-dri libxkbcommon-x11-0 libgtk-3-0t64 libasound2t64 libgbm1 libnss3 libxss1 libxtst6)
 fi
 if [ -n "$image_id" ]; then
   [[ "$image_id" =~ ^[a-f0-9-]{36}$ && "$6" =~ ^[0-9]+$ ]] || exit 1
@@ -58,5 +58,9 @@ else
     trap - EXIT
     exit 0
   fi
+fi
+# Electron packages often register a desktop entry under /opt without a matching PATH command.
+if [ "$3" = desktop ] && [ "$1" = "$2" ] && dpkg-query -L "$1" | grep -q '^/usr/share/applications/.*[.]desktop$'; then
+  exit 0
 fi
 type -P "$2" || { echo "Installed $1. Check the executable name and try again."; exit 1; }

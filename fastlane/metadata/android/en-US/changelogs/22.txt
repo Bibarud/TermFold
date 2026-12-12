@@ -1,0 +1,1 @@
+Launch Linux apps from an icon grid. Swipe to scroll, hold to drag and toggle the pointer or keyboard from the app bar. The keyboard floats over the desktop without resizing it. Adjust display size per app. This update fixes desktop launchers, adds optional Electron compatibility and enables higher refresh rates and hardware graphics on supported devices.

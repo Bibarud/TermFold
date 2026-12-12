@@ -1,0 +1,12 @@
+TermFold uses the ARM64 VirGL server and renderer from Termux.
+
+https://packages.termux.dev/apt/termux-main/pool/main/v/virglrenderer-bin/virglrenderer-bin_1.3.0-3_aarch64.deb
+SHA-256 d181b1f318fa23fa7826b476a6a11ca7892f345643f4de1df9b66f1f55face5b
+
+Both files come from data/data/com.termux/files/usr/libexec/virglrenderer/
+in the package. Copy libvirglrenderer.so unchanged and rename virgl_test_server
+to libvirglserver.so in app/src/main/jniLibs/arm64-v8a for Android packaging.
+Build instructions and source patches are available at
+https://github.com/termux/termux-packages/tree/master/packages/virglrenderer
+
+The guest OpenGL probe is built separately from tools/gl-probe.c.

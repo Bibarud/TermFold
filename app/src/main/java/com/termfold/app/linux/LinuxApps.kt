@@ -53,10 +53,10 @@ internal object LinuxApps {
     val revision = MutableStateFlow(0)
     fun intent(c: Context, app: LinuxApp) = Intent(c, LinuxActivity::class.java)
         .setAction(Intent.ACTION_MAIN).putExtra("launcher", app.id)
-    fun pin(c: Context, app: LinuxApp) {
+    fun pin(c: Context, app: LinuxApp, launcher: Launcher?) {
         val manager = c.getSystemService(ShortcutManager::class.java)
-        val info = ShortcutInfo.Builder(c,app.id).setShortLabel(app.bin)
-            .setIcon(Icon.createWithResource(c,R.mipmap.ic_launcher))
+        val info = ShortcutInfo.Builder(c,app.id).setShortLabel(launcher?.entry?.name ?: app.bin)
+            .setIcon(launcher?.bitmap?.let(Icon::createWithBitmap) ?: Icon.createWithResource(c,R.mipmap.ic_launcher))
             .setIntent(intent(c,app)).build()
         if (manager?.isRequestPinShortcutSupported != true || !manager.requestPinShortcut(info,null))
             message.value = "This launcher cannot pin shortcuts."
