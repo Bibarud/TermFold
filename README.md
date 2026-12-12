@@ -83,11 +83,9 @@ on these devices.
 
 ## Switch between running apps
 
-On `main` after v2.4.3, each Linux launcher opens in its own Android task. Tap the same icon in Apps or on your home screen to return to that window. Use Android Recents to switch between apps. Close a window with **×** to end its session.
+Each Linux launcher opens in its own Android task. Tap the same icon in Apps or on your home screen to return to that window. Use Android Recents to switch between apps. Close a window with **×** to end its session.
 
 ## Troubleshoot Linux apps
-
-These controls are on `main` after v2.4.3.
 
 Choose **Settings → Repair agent** to pick an ACP agent. When a package operation fails, a graphical app stops unexpectedly or TermFold detects a child process crash, tap **Ask repair agent**. Review the draft, remove any private details and press Send. No report is sent automatically. The agent runs in your Debian home directory and can access your Linux files. Use a trusted agent and review its proposed changes. Permission prompts depend on the agent.
 
