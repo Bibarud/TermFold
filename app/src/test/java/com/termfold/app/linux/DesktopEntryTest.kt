@@ -6,6 +6,15 @@ import java.io.File
 import java.nio.file.Files
 
 class DesktopEntryTest {
+    @Test fun sharedUpdatesCoverCompleteBands() {
+        assertEquals(0..19, frameBands(2455, 0, 2455))
+        assertEquals(19..19, frameBands(2455, 2432, 23))
+        assertEquals(1..2, frameBands(2455, 128, 256))
+        for ((top, count) in listOf(1 to 128, 0 to 0, 128 to 127, 2432 to 24, 2455 to 1)) {
+            assertTrue(runCatching { frameBands(2455, top, count) }.isFailure)
+        }
+    }
+
     @Test fun recognizesTextCursorAndRejectsArrow() {
         val beam = byteArrayOf(126, 24, 24, 24, 24, 24, 24, 24, 24, 126)
         assertTrue(isTextCursor(8,10,beam))

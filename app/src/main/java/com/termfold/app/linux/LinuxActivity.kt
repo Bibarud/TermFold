@@ -133,15 +133,19 @@ class LinuxActivity : ComponentActivity() {
 }
 
 private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val electron: Boolean, private val scalePercent: Int,
-    @Volatile private var pointerVisible: Boolean, val status: (String)->Unit) : View(host) {
+    @Volatile private var pointerVisible: Boolean, val status: (String)->Unit) : android.widget.FrameLayout(host) {
     private val socket = LocalSocket()
+    private val frames = LocalSocket()
     private val events=Channel<(Framebuffer)->Unit>(256)
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
+    private val screen = SurfaceView(host)
+    @Volatile private var surfaceReady = false
+    private val surfaceLock = Any()
     private val bounds=RectF()
     @Volatile private var process: Process? = null
     @Volatile private var closed=false
     @Volatile private var renderer: Process? = null
-    private var frame: Framebuffer?=null
+    @Volatile private var frame: Framebuffer?=null
 
     private suspend fun startRenderer(dir: File) {
         val libs = context.applicationInfo.nativeLibraryDir
@@ -172,7 +176,18 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
     private var started=false
     init {
         isFocusableInTouchMode=true
-        setBackgroundColor(Color.BLACK)
+        screen.holder.setFormat(PixelFormat.RGB_565)
+        screen.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                surfaceReady = true
+                host.lifecycleScope.launch(Dispatchers.IO) { present() }
+            }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                synchronized(surfaceLock) { surfaceReady = false }
+            }
+        })
+        addView(screen, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
@@ -200,6 +215,13 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
             try {
                 runCatching { startRenderer(dir) }.onFailure { android.util.Log.w("TermFoldGL","GPU bridge unavailable",it) }
                 if (closed) return@launch
+                val fast = android.os.Build.VERSION.SDK_INT >= 30 &&
+                    android.os.Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a" && w.toLong()*h <= 6_000_000 &&
+                    runCatching {
+                        val helper = File(dir,"capture")
+                        context.assets.open("x-frame-arm64").use { src -> helper.outputStream().use { src.copyTo(it) } }
+                        helper.setExecutable(true)
+                    }.getOrDefault(false)
                 val p=LinuxApps.process(context,"termfold-display.sh",number,guest,geometry,entry.executable,
                     dpi.toString(), if (electron) "electron" else "standard", fps.toString())
                 process=p
@@ -218,10 +240,25 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
                 }
                 check(p.isAlive) { "Display failed to start" }
                 socket.connect(LocalSocketAddress(path.path,LocalSocketAddress.Namespace.FILESYSTEM))
-                val fb=Framebuffer(socket.inputStream,socket.outputStream)
+                val fb=Framebuffer(socket.fileDescriptor,socket.outputStream)
+                fb.shared=fast
                 fb.connect()
+                frame=fb
+                if (fast && android.os.Build.VERSION.SDK_INT >= 30) launch {
+                    try {
+                        val endpoint = File(dir, "frames")
+                        withTimeout(2000) { while (!endpoint.exists() && !closed) delay(20) }
+                        if (!closed) readFrames(endpoint,fb)
+                    } catch (ex: Exception) {
+                        if (!closed) android.util.Log.w("TermFoldGL", "Using socket frames",ex)
+                    } finally {
+                        runCatching { frames.close() }
+                        fb.shared=false
+                        if (!closed) runCatching { fb.request(false) }
+                    }
+                }
                 post {
-                    frame=fb
+                    invalidate()
                     status("")
                     requestFocus()
                 }
@@ -237,7 +274,7 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
                     }
                 }
                 launch { runCatching { for (event in events) event(fb) } }
-                fb.pump { postInvalidateOnAnimation() }
+                fb.pump { present() }
             } catch (e: Exception) {
                 if (!closed) {
                     delay(150)
@@ -263,18 +300,80 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
         }
         events.close()
         renderer?.destroy()
+        runCatching { frames.shutdownInput() }
+        runCatching { frames.close() }
         runCatching { process?.outputStream?.close() }
         runCatching { socket.shutdownInput() }
         runCatching { socket.shutdownOutput() }
         runCatching { socket.close() }
     }
-    override fun onDraw(canvas: Canvas) {
+    @androidx.annotation.RequiresApi(30)
+    private fun readFrames(endpoint: File, fb: Framebuffer) {
+        frames.connect(LocalSocketAddress(endpoint.path,LocalSocketAddress.Namespace.FILESYSTEM))
+        val size = fb.width * fb.height * 4L
+        // Linux MFD_CLOEXEC | MFD_ALLOW_SEALING. Prevent the guest from resizing
+        // the mapping while Android reads it, even on an unexpected client exit.
+        val fd = android.system.Os.memfd_create("termfold-frame", 0x0001 or 0x0002)
+        try {
+            android.system.Os.ftruncate(fd, size)
+            val addSeals = 1033
+            val sealSize = 1 or 2 or 4 // F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW
+            check(android.system.Os.fcntlInt(fd, addSeals, sealSize) == 0)
+            java.io.FileInputStream(fd).use { stream ->
+                val data = stream.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, size)
+                frames.setFileDescriptorsForSend(arrayOf(fd))
+                val output = frames.outputStream
+                output.write(1)
+                frames.setFileDescriptorsForSend(null)
+                val input = java.io.DataInputStream(frames.inputStream)
+                val header = ByteArray(4)
+                frames.soTimeout = 3000
+                var first = true
+                while (!closed) {
+                    input.readFully(header)
+                    val top = ((header[0].toInt() and 255) shl 8) or (header[1].toInt() and 255)
+                    val count = ((header[2].toInt() and 255) shl 8) or (header[3].toInt() and 255)
+                    fb.copyRows(data, top, count)
+                    if (first) {
+                        frames.soTimeout = 0 // An idle application may go indefinitely without changes.
+                        android.util.Log.i("TermFoldGL", "Shared display active")
+                        first = false
+                    }
+                    output.write(1) // Allow capture to overlap presentation.
+                    present()
+                }
+            }
+        } finally {
+            if (fd.valid()) android.system.Os.close(fd)
+        }
+    }
+
+    // Present on the reader thread without involving Compose or the UI thread.
+    private fun present() {
+        val image = frame ?: return
+        synchronized(surfaceLock) {
+            if (closed || !surfaceReady) return
+            val canvas = screen.holder.lockCanvas() ?: return
+            try {
+                val scale = minOf(canvas.width.toFloat()/image.width, canvas.height.toFloat()/image.height)
+                val dx = (canvas.width-image.width*scale)/2f
+                val dy = (canvas.height-image.height*scale)/2f
+                if (dx > 0 || dy > 0) canvas.drawColor(Color.BLACK)
+                paint.isFilterBitmap = scale != 1f
+                image.draw(canvas, dx, dy, scale, paint)
+            } finally {
+                screen.holder.unlockCanvasAndPost(canvas)
+            }
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
         val image=frame ?: return
         val scale=minOf(width.toFloat()/image.width,height.toFloat()/image.height)
         val dx=(width-image.width*scale)/2f
         val dy=(height-image.height*scale)/2f
         bounds.set(dx,dy,width-dx,height-dy)
-        image.draw(canvas, dx, dy, scale, paint)
         if (pointerVisible) {
             canvas.save()
             canvas.translate(dx+cursorX*scale, dy+cursorY*scale)

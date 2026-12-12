@@ -23,7 +23,10 @@ export QT_X11_NO_MITSHM=1
 umask 077
 touch "$XAUTHORITY"
 xauth -f "$XAUTHORITY" add "$DISPLAY" . "$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')"
-Xtigervnc "$DISPLAY" -dpi "$dpi" -FrameRate "${7:-60}" -geometry "$geometry" -depth 24 -nolisten tcp -auth "$XAUTHORITY" \
+# XDamage already identifies changed rows for the shared viewer.
+comparison=()
+if [ -x "$dir/capture" ]; then comparison=(-CompareFB 0); fi
+Xtigervnc "$DISPLAY" "${comparison[@]}" -dpi "$dpi" -FrameRate "${7:-60}" -geometry "$geometry" -depth 24 -nolisten tcp -auth "$XAUTHORITY" \
   -rfbport -1 -rfbunixpath "$dir/view" -rfbunixmode 0600 -SecurityTypes None -localhost -AlwaysShared -noreset >"$dir/xlog" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; rm -f "$dir/auth" "$dir/window.xml" "$dir/view"; rmdir "$dir" 2>/dev/null || true' EXIT
@@ -40,6 +43,9 @@ cat > "$dir/window.xml" <<'EOF'
   </applications>
 </openbox_config>
 EOF
+if [ -x "$dir/capture" ]; then
+  (cd "$dir" && exec ./capture "${geometry%x*}" "${geometry#*x}" "${7:-60}") >"$dir/capture.log" 2>&1 &
+fi
 accel=software
 if [ -S "$dir/gpu" ] && [ -x "$dir/probe" ]; then
   if LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=virpipe VTEST_SOCKET_NAME="$dir/gpu" timeout 5 "$dir/probe" >"$dir/result" 2>&1; then
