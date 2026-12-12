@@ -100,6 +100,8 @@ object ShellSetup {
     private fun installBrowserTools(context: Context, rootfs: File) {
         fun asset(name: String) = context.assets.open(name).use { it.readBytes().decodeToString() }.replace("\r\n", "\n")
         writeExecutable(File(rootfs, BROWSER_TOOL.trimStart('/')), asset("termfold-browser.js"))
+        runCatching { CodexBrowser.install(rootfs) }
+            .onFailure { Log.w(TAG, "Could not register Codex CLI browser tools", it) }
         writeIfChanged(File(rootfs, "opt/termfold/approved-shell.py"), asset("approved-shell.py"))
         val skill = asset("termfold-browser-skill.md")
         writeIfChanged(File(rootfs, "root/.claude/skills/termfold-browser/SKILL.md"), skill)
@@ -107,7 +109,9 @@ object ShellSetup {
         val browserNote = NOTE_START + "\n" + skill.substringAfter("\n---\n").trim() + "\n"
         AGENT_NOTES.forEach { path ->
             val note = browserNote + (if (path == "root/.codex/AGENTS.md") {
-                "\nIf Bubblewrap cannot establish app-server socket mount isolation on Android, " +
+                "\nFor browser tasks, call the termfold-browser MCP tools directly, starting with " +
+                    "browser_snapshot or browser_text. They do not require a shell command. " +
+                    "If Bubblewrap cannot establish app-server socket mount isolation on Android, " +
                     "use the termfold-shell run_approved MCP tool when available. Pass one executable " +
                     "and its arguments per request. Explain why it needs to run outside Bubblewrap. " +
                     "Wait for approval and respect denial. Use browser MCP tools directly.\n"

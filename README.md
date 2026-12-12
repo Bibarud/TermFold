@@ -131,6 +131,14 @@ termfold-browser snapshot --changed
 
 The browser returns a compact view of visible controls. Use the references from the latest snapshot for actions. Agents can also use MCP tools. See the [browser guide](app/src/main/assets/termfold-browser-skill.md).
 
+**Codex CLI.** TermFold 2.4.9 registers the browser once in the Linux guest’s default Codex configuration. Restart Codex after updating and run `/mcp` to check for `termfold-browser`. Ask Codex to use `browser_text` or `browser_snapshot` directly. Browser tools work even when Bubblewrap cannot start a shell command.
+
+Existing custom and disabled entries are preserved. To opt out, run `codex mcp remove termfold-browser`. To register again, or if you use a separate Codex home, run this in the corresponding Linux shell.
+
+```sh
+codex mcp add termfold-browser -- /opt/node/bin/node /usr/local/bin/termfold-browser mcp
+```
+
 The MCP tool list and installed guide together dropped from 2,724 to 1,472 tokens in a local comparison using `o200k_base`. Page content and model tokenizers affect actual session usage.
 
 ## Files and projects

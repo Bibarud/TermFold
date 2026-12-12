@@ -1,0 +1,1 @@
+Codex CLI can now use TermFold’s browser tools directly, even when Bubblewrap blocks shell commands on Android. Restart Codex after updating. Existing custom or disabled browser entries are preserved.
