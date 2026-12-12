@@ -67,7 +67,15 @@ openbox --sm-disable --config-file "$dir/window.xml" >/dev/null 2>&1 &
 exec 3<&0
 cat <&3 >/dev/null &
 watcher=$!
-dbus-run-session -- "$bin" "${args[@]}" </dev/null &
+# Scope the explicit, one-launch Firefox workaround to the browser process.
+client_env=()
+if [ "${6:-}" = firefox ]; then
+  case "${bin##*/}" in
+    firefox|firefox-esr) client_env=(env MOZ_DISABLE_CONTENT_SANDBOX=1) ;;
+    *) exit 1 ;;
+  esac
+fi
+dbus-run-session -- "${client_env[@]}" "$bin" "${args[@]}" </dev/null &
 client=$!
 result=0
 wait -n -p finished "$client" "$server" "$watcher" || result=$?

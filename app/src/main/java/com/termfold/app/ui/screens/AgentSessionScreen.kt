@@ -143,6 +143,7 @@ fun AgentSessionScreen(
     modifier: Modifier = Modifier,
     filesOpen: Boolean = false,
     onToggleFiles: () -> Unit = {},
+    initialDraft: String = "",
 ) {
     val context = LocalContext.current
     val key = TerminalHost.sessionKey(folder.id, sessionId)
@@ -302,6 +303,7 @@ fun AgentSessionScreen(
             androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.Accent)
         } else if (state.phase == AcpPhase.READY) {
             Composer(
+                initialDraft = initialDraft,
                 agentId = resolved.id,
                 agentName = resolved.name,
                 agentBusy = state.agentBusy,
@@ -1153,6 +1155,7 @@ private fun PermissionDialog(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Composer(
+    initialDraft: String,
     agentId: String,
     agentName: String,
     agentBusy: Boolean,
@@ -1171,7 +1174,7 @@ private fun Composer(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val input = rememberTextFieldState()
+    val input = rememberTextFieldState(initialText = initialDraft)
     val images = remember { mutableStateListOf<AcpBlock.Image>() }
     val files = remember { mutableStateListOf<AcpBlock.TextFile>() }
     var pasteCounter by remember { mutableIntStateOf(0) }

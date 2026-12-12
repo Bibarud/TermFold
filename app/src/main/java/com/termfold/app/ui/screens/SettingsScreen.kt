@@ -110,6 +110,7 @@ fun SettingsScreen(
 
             item { Spacer(Modifier.height(20.dp)) }
             item { MirrorPreference() }
+            item { com.termfold.app.linux.RepairPreference() }
             item { Spacer(Modifier.height(20.dp)) }
             item { UpdatesCard() }
 

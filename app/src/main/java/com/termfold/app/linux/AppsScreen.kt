@@ -72,7 +72,7 @@ fun AppsScreen() {
             title={ Text(meta?.entry?.name ?: app.bin) }, confirmButton={},
             text={ Column {
                 TextButton({ options=null; LinuxApps.pin(c,app,meta) },Modifier.fillMaxWidth()) { Text("Pin to home screen") }
-                if (app.desktop) TextButton({ options=null; compatibility=app },Modifier.fillMaxWidth()) { Text("Electron compatibility") }
+                if (app.desktop && !app.firefox) TextButton({ options=null; compatibility=app },Modifier.fillMaxWidth()) { Text("Electron compatibility") }
                 TextButton({ options=null; removing=app },Modifier.fillMaxWidth()) { Text("Uninstall",color=Palette.Pink) }
             } })
     }
@@ -207,6 +207,7 @@ internal fun InstallStatus(operation: LinuxApp?, status: String) {
         if (fraction == null) LinearProgressIndicator(bar)
         else LinearProgressIndicator(progress={ fraction }, modifier=bar)
     }
+    if (status.isNotEmpty()) RepairAction("Linux package operation",status)
     if (status.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
         Text(status,Modifier.weight(1f).padding(vertical=12.dp),color=Palette.Pink,style=MaterialTheme.typography.bodySmall)
         IconButton({ LinuxApps.message.value = "" }) { Icon(TermFoldIcons.Close,"Dismiss",tint=Palette.Text) }

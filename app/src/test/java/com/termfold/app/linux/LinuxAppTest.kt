@@ -4,6 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LinuxAppTest {
+    @Test fun firefoxModeOnlyForFirefoxLaunchers() {
+        assertTrue(LinuxApp("firefox-esr","firefox-esr",true).firefox)
+        assertFalse(LinuxApp("firefox-esr","bash",true).firefox)
+        assertFalse(LinuxApp("other","firefox",true).firefox)
+    }
+
+    @Test fun detectsChildCrashesAndFiltersRepairDraft() {
+        assertTrue(isChildFailure("WARNING: process 10 exited on signal 11: tab"))
+        assertFalse(isChildFailure("process 10 exited on signal 110"))
+        assertFalse(isChildFailure("normal shutdown"))
+        val draft = repairDraft("firefox-esr","no fonts\nhttps://example.org/private\nAuthorization: Bearer abc")
+        assertTrue("no fonts" in draft)
+        assertFalse("abc" in draft)
+        assertFalse("example.org" in draft)
+    }
+
     @Test fun searchPagesHaveNoGapsOrRepeatedFeaturedApps() {
         val names = (100..148).map { "test-app-$it" }
         val catalog = PackageCatalog(names + listOf("x-test-app","x11-apps"))

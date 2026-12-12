@@ -70,8 +70,17 @@ class LinuxActivity : ComponentActivity() {
                     }
                     val resolved = metadata ?: return@TermFoldTheme
                     val entry = resolved.entry
+                    var firefoxMode by remember { mutableStateOf<Boolean?>(null) }
+                    if (app.firefox && firefoxMode == null) {
+                        AlertDialog(onDismissRequest={ finish() }, shape=androidx.compose.ui.graphics.RectangleShape,
+                            title={ Text("Firefox tabs") },
+                            text={ Text("If tabs crash while loading fonts, compatibility mode turns off Firefox’s content sandbox for this launch. Web pages could access your Linux files. Only use it with trusted content.") },
+                            confirmButton={ TextButton({ firefoxMode=false }) { Text("Keep sandbox") } },
+                            dismissButton={ TextButton({ firefoxMode=true }) { Text("Compatibility mode") } })
+                        return@TermFoldTheme
+                    }
                     var electron by remember {
-                        mutableStateOf(if (entry.electron && !settings.contains(app.id)) null else settings.getBoolean(app.id,false))
+                        mutableStateOf(if (app.firefox) false else if (entry.electron && !settings.contains(app.id)) null else settings.getBoolean(app.id,false))
                     }
                     if (electron == null) {
                         ElectronDialog(app, onDismiss={ finish() }, onChoice={ electron=it })
@@ -99,6 +108,7 @@ class LinuxActivity : ComponentActivity() {
                             }) { Text("Save") } },dismissButton={ TextButton({ sizing=false }) { Text("Cancel") } })
                     }
                     // null means the desktop has not yet drawn application content.
+                    var childError by remember { mutableStateOf<String?>(null) }
                     var status by remember { mutableStateOf<String?>(null) }
                     Box(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize().background(Palette.Bg)
@@ -122,11 +132,22 @@ class LinuxActivity : ComponentActivity() {
                                 val density = LocalDensity.current
                                 val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                                 val overlap = (WindowInsets.ime.getBottom(density) - safe.getBottom(density)).coerceAtLeast(0)
-                                AndroidView(factory={ Desktop(this@LinuxActivity,entry,electron==true,scalePercent,pointer) { status=it }.also { display=it } },
+                                AndroidView(factory={ Desktop(this@LinuxActivity,entry,when { firefoxMode==true -> "firefox"; electron==true -> "electron"; else -> "standard" },scalePercent,pointer,{ if (childError == null) childError=it }) { status=it }.also { display=it } },
                                     modifier=Modifier.fillMaxSize(),
                                     update = { it.keyboardOverlap(overlap) })
-                                if (!status.isNullOrEmpty()) Text(status.orEmpty(),Modifier.background(Palette.Bg)
-                                    .verticalScroll(rememberScrollState()).padding(12.dp),color=Palette.TextDim)
+                                val failure=status?.takeIf { it.isNotBlank() }
+                                if (failure != null) Column(Modifier.fillMaxSize().background(Palette.Bg)
+                                    .verticalScroll(rememberScrollState()).padding(12.dp)) {
+                                    RepairAction(app.pkg,failure)
+                                    Text(failure,color=Palette.TextDim)
+                                } else if (childError != null) {
+                                    Row(Modifier.fillMaxWidth().background(Palette.Bg),
+                                        verticalAlignment=Alignment.CenterVertically) {
+                                        RepairAction(app.pkg,childError.orEmpty())
+                                        Spacer(Modifier.weight(1f))
+                                        IconButton({ childError=null }) { Icon(TermFoldIcons.Close,"Dismiss",tint=Palette.Text) }
+                                    }
+                                }
                             }
                         }
                         AnimatedVisibility(visible = status == null, enter = EnterTransition.None,
@@ -151,8 +172,8 @@ class LinuxActivity : ComponentActivity() {
     }
 }
 
-private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val electron: Boolean, private val scalePercent: Int,
-    @Volatile private var pointerVisible: Boolean, val status: (String)->Unit) : android.widget.FrameLayout(host) {
+private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val launchMode: String, private val scalePercent: Int,
+    @Volatile private var pointerVisible: Boolean, val childFailure: (String)->Unit, val status: (String)->Unit) : android.widget.FrameLayout(host) {
     private val socket = LocalSocket()
     private val frames = LocalSocket()
     private val events=Channel<(Framebuffer)->Unit>(256)
@@ -246,7 +267,7 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
                         helper.setExecutable(true)
                     }.getOrDefault(false)
                 val p=LinuxApps.process(context,"termfold-display.sh",number,guest,geometry,entry.executable,
-                    dpi.toString(), if (electron) "electron" else "standard", fps.toString())
+                    dpi.toString(), launchMode, fps.toString())
                 process=p
                 if (closed) { p.outputStream.close(); return@launch }
                 launch {
@@ -254,7 +275,12 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
                         if (it.startsWith("TermFoldGL:")) {
                             android.util.Log.i("TermFoldGL",it.take(200))
                             if (it == "TermFoldGL: software") renderer?.destroy()
-                        } else log.set((log.get() + "\n" + it.take(300)).lines().takeLast(12).joinToString("\n"))
+                        } else {
+                            val line = it.take(300)
+                            val tail = (log.get() + "\n" + line).lines().takeLast(12).joinToString("\n")
+                            log.set(tail)
+                            if (isChildFailure(line)) post { childFailure(tail) }
+                        }
                     } } }
                 }
                 val path=File(dir,"view")

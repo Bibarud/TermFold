@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 
 internal data class LinuxApp(val pkg: String, val bin: String, val desktop: Boolean, val id: String = "", val image: Boolean = false) {
+    val firefox get() = !image && pkg in setOf("firefox","firefox-esr") && bin in setOf("firefox","firefox-esr")
     val command get() = if (image) "/opt/termfold-images/$id/AppRun" else bin
     val valid get() = (!image || (pkg == "image-$id" && id.matches(Regex("[0-9a-f-]{36}")))) &&
         pkg.matches(Regex("[a-z0-9][a-z0-9.+-]{1,100}")) &&
