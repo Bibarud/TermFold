@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LinuxAppTest {
+    @Test fun searchPagesHaveNoGapsOrRepeatedFeaturedApps() {
+        val names = (100..148).map { "test-app-$it" }
+        val catalog = PackageCatalog(names + listOf("x-test-app","x11-apps"))
+        val pages = (0..2).map { catalog.page("TEST-app",it) }
+        assertEquals(listOf(true,true,false), pages.map { it.more })
+        assertEquals(names + "x-test-app",pages.flatMap { it.rows }.map { it.pkg })
+        assertEquals("xclock", catalog.page("x11-apps",0).rows.single().bin)
+        assertEquals("x11-apps", catalog.page("xclock",0).rows.single().pkg)
+        assertTrue(catalog.page(".*",0).rows.isEmpty())
+    }
+
+    @Test fun packageLinksRequireHttpsWithoutCredentials() {
+        assertEquals("example.org", packageUrl(" https://example.org/app.deb?x=1 ").host)
+        for (url in listOf("file:///a","http://host","https://a@host","https:///file","invalid"))
+            assertTrue(runCatching { packageUrl(url) }.isFailure)
+    }
+
     @Test fun parsesAptProgressWithoutShowingRawOutput() {
         assertEquals(PackageProgress("Downloading", .375f), PackageProgress.parse("dlstatus:1:37.5:download"))
         assertEquals(PackageProgress("Installing", 1f), PackageProgress.parse("pmstatus:xclock:101:done"))

@@ -22,14 +22,28 @@ internal data class LocalPackage(
         fun read(c: Context, uri: Uri): LocalPackage {
             require(uri.scheme == "content") { "Choose a file from storage." }
             val name = FileActions.displayName(c, uri) ?: "Local file"
+            return stage(c, name) { file ->
+                val input = c.contentResolver.openInputStream(uri) ?: error("Cannot open this file.")
+                input.use { source -> file.outputStream().use { source.copyTo(it, 128 * 1024) } }
+            }
+        }
+
+        fun download(c: Context, url: String): LocalPackage {
+            val link = packageUrl(url)
+            return stage(c, link.path.substringAfterLast('/').ifBlank { link.host }) { file ->
+                try {
+                    downloadPackage(link, file)
+                } catch (_: java.io.IOException) {
+                    error("Download failed. Check the link, network and available storage.")
+                }
+            }
+        }
+
+        private fun stage(c: Context, name: String, copy: (File) -> Unit): LocalPackage {
             val dir = File(ShellPaths.rootfsDir(c), "tmp").apply { mkdirs() }
             val file = File.createTempFile("tf-import-", ".deb", dir)
             try {
-                val resolver = c.contentResolver
-                val input = resolver.openInputStream(uri) ?: error("Cannot open this file.")
-                input.use { source ->
-                    file.outputStream().use { output -> source.copyTo(output, 128 * 1024) }
-                }
+                copy(file)
                 val magic = ByteArray(8)
                 file.inputStream().use { it.read(magic) }
                 val deb = magic.contentEquals("!<arch>\n".toByteArray())

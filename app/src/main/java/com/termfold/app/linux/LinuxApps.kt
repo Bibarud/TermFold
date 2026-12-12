@@ -36,6 +36,8 @@ internal data class PackageProgress(val stage: String, val fraction: Float? = nu
 
 internal object LinuxApps {
     val suggestions = listOf(
+        LinuxApp("firefox-esr","firefox-esr",true), LinuxApp("inkscape","inkscape",true),
+        LinuxApp("vlc","vlc",true), LinuxApp("libreoffice","libreoffice",true),
         LinuxApp("x11-apps","xclock",true), LinuxApp("mousepad","mousepad",true),
         LinuxApp("galculator","galculator",true), LinuxApp("gimp","gimp",true),
         LinuxApp("htop","htop",false), LinuxApp("neovim","nvim",false),
@@ -74,14 +76,18 @@ internal object LinuxApps {
 
     val pending = MutableStateFlow<LocalPackage?>(null)
 
-    fun inspect(context: Context, uri: Uri) {
+    fun inspect(context: Context, uri: Uri) = inspect(context) { LocalPackage.read(it, uri) }
+
+    fun download(context: Context, url: String) = inspect(context) { LocalPackage.download(it, url) }
+
+    private fun inspect(context: Context, read: (Context) -> LocalPackage) {
         val c = context.applicationContext
         if (pending.value != null || !operation.compareAndSet(null, LinuxApp("local", "Import", false))) return
         message.value = ""
         progress.value = PackageProgress("Reading file")
         scope.launch {
             try {
-                pending.value = LocalPackage.read(c, uri)
+                pending.value = read(c)
             } catch (e: Exception) {
                 message.value = e.message ?: "Cannot read file."
             } finally {

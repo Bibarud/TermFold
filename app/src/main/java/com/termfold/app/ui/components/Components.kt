@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -271,9 +273,10 @@ fun RowSpacer() {
 @Composable
 fun BrandMark(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, alpha: Float = 1f) {
     Image(
-        painter = androidx.compose.ui.res.painterResource(com.termfold.app.R.drawable.brand_mark),
+        painter = androidx.compose.ui.res.painterResource(com.termfold.app.R.drawable.launcher_prompt),
         contentDescription = null,
         alpha = alpha,
-        modifier = modifier.size(size),
+        // The adaptive vector has a 47-unit mark inside its 108-unit launcher canvas.
+        modifier = modifier.size(size).wrapContentSize(unbounded = true).requiredSize(size * 2.1f),
     )
 }
