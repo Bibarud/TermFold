@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import com.termfold.app.ui.theme.TermFoldIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
@@ -116,8 +117,12 @@ class LinuxActivity : ComponentActivity() {
                             IconButton({ finish() }) { Icon(TermFoldIcons.Close, "Close", tint = Palette.Text) }
                         }
                         Box(Modifier.fillMaxSize()) {
+                            val density = LocalDensity.current
+                            val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                            val overlap = (WindowInsets.ime.getBottom(density) - safe.getBottom(density)).coerceAtLeast(0)
                             AndroidView(factory={ Desktop(this@LinuxActivity,entry,electron==true,scalePercent,pointer) { status=it }.also { display=it } },
-                                modifier=Modifier.fillMaxSize())
+                                modifier=Modifier.fillMaxSize(),
+                                update = { it.keyboardOverlap(overlap) })
                             if (status.isNotEmpty()) Text(status,Modifier.background(Palette.Bg)
                                 .verticalScroll(rememberScrollState()).padding(12.dp),color=Palette.TextDim)
                         }
@@ -141,6 +146,7 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
     private val screen = SurfaceView(host)
     @Volatile private var surfaceReady = false
     private val surfaceLock = Any()
+    private val repaints = Channel<Unit>(Channel.CONFLATED)
     private val bounds=RectF()
     @Volatile private var process: Process? = null
     @Volatile private var closed=false
@@ -193,6 +199,9 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
         if (started || w<1 || h<1) return
         started=true
+        host.lifecycleScope.launch(Dispatchers.IO) {
+            for (request in repaints) present()
+        }
         val viewport = desktopSize(w,h,resources.displayMetrics.density,scalePercent,entry.executable)
         val geometry = viewport.geometry
         val dpi = viewport.dpi
@@ -299,6 +308,7 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
             removeCallbacks(coast)
         }
         events.close()
+        repaints.close()
         renderer?.destroy()
         runCatching { frames.shutdownInput() }
         runCatching { frames.close() }
@@ -358,9 +368,10 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
                 val scale = minOf(canvas.width.toFloat()/image.width, canvas.height.toFloat()/image.height)
                 val dx = (canvas.width-image.width*scale)/2f
                 val dy = (canvas.height-image.height*scale)/2f
-                if (dx > 0 || dy > 0) canvas.drawColor(Color.BLACK)
+                val offset = pan
+                if (dx > 0 || dy > 0 || offset > 0) canvas.drawColor(Color.BLACK)
                 paint.isFilterBitmap = scale != 1f
-                image.draw(canvas, dx, dy, scale, paint)
+                image.draw(canvas, dx, dy - offset, scale, paint)
             } finally {
                 screen.holder.unlockCanvasAndPost(canvas)
             }
@@ -373,10 +384,10 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
         val scale=minOf(width.toFloat()/image.width,height.toFloat()/image.height)
         val dx=(width-image.width*scale)/2f
         val dy=(height-image.height*scale)/2f
-        bounds.set(dx,dy,width-dx,height-dy)
+        bounds.set(dx,dy-pan,width-dx,height-dy-pan)
         if (pointerVisible) {
             canvas.save()
-            canvas.translate(dx+cursorX*scale, dy+cursorY*scale)
+            canvas.translate(dx+cursorX*scale, dy-pan+cursorY*scale)
             canvas.scale(resources.displayMetrics.density,resources.displayMetrics.density)
             arrowPaint.style=Paint.Style.STROKE
             arrowPaint.color=Color.WHITE
@@ -508,7 +519,11 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
                 }
                 if (!scrolling) {
                     val click = !dragging && e.actionMasked==MotionEvent.ACTION_UP
-                    if (click) postDelayed(checkKeyboard,150)
+                    if (click) {
+                        // Keep the target in unshifted display coordinates, even on a second tap.
+                        targetY = y.toFloat() / image.height
+                        postDelayed(checkKeyboard,150)
+                    }
                     val finish: (Framebuffer) -> Unit = {
                         if (click) it.pointer(x,y,button)
                         it.pointer(x,y,0)
@@ -529,6 +544,23 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
             cursorX = (frame?.width ?: 0)/2
             cursorY = (frame?.height ?: 0)/2
         }
+        invalidate()
+    }
+
+    @Volatile private var pan = 0
+    private var targetY = 1f
+
+    fun keyboardOverlap(overlap: Int) {
+        val image = frame ?: return
+        if (height == 0 || width == 0) return
+        val scale = minOf(width.toFloat() / image.width, height.toFloat() / image.height)
+        val target = height / 2f + (targetY - .5f) * image.height * scale
+        val next = keyboardPan(height, overlap, target.toInt(), (64 * resources.displayMetrics.density).toInt())
+        if (pan == next) return
+        // Pan inside the fixed canvas. Moving SurfaceView itself can obscure the toolbar.
+        bounds.offset(0f, (pan - next).toFloat())
+        pan = next
+        repaints.trySend(Unit)
         invalidate()
     }
 

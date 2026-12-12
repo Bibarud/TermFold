@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Only the folded prompt is opaque. The launcher supplies the outer mask. -->
+    <path android:pathData="M30,32 L45,32 L67,54 L52,54 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="30" android:startY="32" android:endX="67" android:endY="54"
+                android:startColor="#FFE294" android:endColor="#FFB340" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M52,54 L67,54 L45,76 L30,76 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="59" android:startY="54" android:endX="38" android:endY="76"
+                android:startColor="#E97512" android:endColor="#FFAD43" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#C9530A" android:pathData="M52,54 L67,54 L59.5,61.5 Z" />
+    <path android:fillColor="#FFF3D9" android:pathData="M54,70 H77 V76 H54 Z" />
+</vector>

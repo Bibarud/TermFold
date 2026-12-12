@@ -39,11 +39,11 @@ Tap an icon to launch it. Long-press the icon or use **⋮** to pin it, uninstal
 
 ### Desktop controls
 
-Swipe vertically to scroll. Hold before moving to drag or select text. The arrow button toggles the mouse pointer. The keyboard opens when a tap reveals a text cursor. The keyboard overlays the app and can cover lower controls. Tap the keyboard button to show or hide it. The sliders button changes the app’s display size on its next launch.
+Swipe vertically to scroll. Hold before moving to drag or select text. The arrow button toggles the mouse pointer. The keyboard opens when a tap reveals a text cursor. If the keyboard would cover a tapped field, the desktop slides up to keep it visible and returns when you dismiss the keyboard. Tap the keyboard button to show or hide it. The sliders button changes the app’s display size on its next launch.
 
 TermFold uses the available display resolution with a 12-megapixel memory limit. On ARM64 it tests OpenGL through a private VirGL server and the Android graphics driver. If the test fails, it falls back to software rendering. TermFold requests the highest refresh rate at the current resolution. On ARM64 devices running Android 11 or later, desktops up to six megapixels can share changed rows with Android through memory. A private socket carries the pixels if shared memory is unavailable. Actual frame rates depend on Android, the Linux app and the amount of screen content changing. Applications can choose their own renderer. Vulkan-only programs may still run on the CPU or fail.
 
-Electron compatibility is optional for each app. It disables Electron’s internal sandbox for that app because the Debian environment runs as simulated root. Only enable it for trusted apps and content. The Android app sandbox stays in effect. No device root is required.
+TermFold checks Debian packages and AppImages for Electron runtime files. It selects graphics and scaling options automatically when you enable Electron compatibility for an app. It disables Electron’s internal sandbox for that app because the Debian environment runs as simulated root. Only enable it for trusted apps and content. The Android app sandbox stays in effect. No device root is required.
 
 ## First launch
 
@@ -163,7 +163,7 @@ Release builds are unsigned unless you configure `TERMFOLD_KEYSTORE` and `TERMFO
 Tests: `./gradlew :app:testDebugUnitTest`.
 
 Other tools:
-- `tools/make-icons.py` regenerates the launcher icon from `tools/brand/logo-source.png`
+- `app/src/main/res/drawable/launcher_prompt.xml` defines the adaptive launcher mark. `tools/make-icons.py` builds the bitmap assets for notifications, documentation and video.
 - `tools/build-compat-shim.py` rebuilds the compatibility library preloaded into the guest (needs `pip install ziglang`)
 - `tools/editor/` is the code editor's source (`npm install && npm run build` writes `assets/editor/editor.js`)
 - `tools/make-file-icons.py` bundles the file tree's icons from the `material-icon-theme` npm package

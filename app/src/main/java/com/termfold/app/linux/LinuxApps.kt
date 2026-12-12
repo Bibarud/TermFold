@@ -115,16 +115,23 @@ internal object LinuxApps {
                 val p = process(c, script, app.pkg, app.bin, mode, local?.path.orEmpty(),
                     if (app.image) app.id else "", (local?.offset ?: 0L).toString())
                 val tail = ArrayDeque<String>()
+                var firstError: String? = null
                 p.inputStream.bufferedReader().forEachLine { line ->
                     val step = PackageProgress.parse(line)
                     if (line == "Extracting AppImage") progress.value = PackageProgress(line)
                     else if (step != null) progress.value = step
                     else if (line.isNotBlank()) {
+                        if (firstError == null && (line.startsWith("dpkg: error processing") ||
+                                line.startsWith("usermod: cannot lock") || line.startsWith("E: "))) {
+                            firstError = line.take(220)
+                        }
                         tail.addLast(line.take(220))
                         if (tail.size > 5) tail.removeFirst()
                     }
                 }
-                check(p.waitFor() == 0) { tail.joinToString("\n").ifBlank { "Package operation failed" } }
+                check(p.waitFor() == 0) {
+                    (listOfNotNull(firstError) + tail).distinct().joinToString("\n").ifBlank { "Package operation failed" }
+                }
                 if (remove) {
                     val ids = list(c).filter { it.pkg == app.pkg && it.image == app.image }.map { it.id }
                     val editor = prefs(c).edit()

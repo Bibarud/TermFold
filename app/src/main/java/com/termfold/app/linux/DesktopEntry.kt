@@ -27,36 +27,77 @@ internal fun parseDesktop(text: String): DesktopEntry? {
     return DesktopEntry(fields["Name"]?.take(60) ?: path.substringAfterLast('/'), path, fields["Icon"].orEmpty())
 }
 
+// Detect the runtime from its installed layout. Never execute a launcher to inspect it.
+private val electronMarkers = listOf(
+    "resources/app.asar", "resources/default_app.asar", "resources/app/package.json",
+    "chrome-sandbox", "chrome_crashpad_handler", "browser_crashpad_handler"
+)
+
+private val electronSuffixes = electronMarkers.map { "/$it" }
+
+private fun electronBundle(dir: File, root: File): Boolean = electronMarkers.any { marker ->
+    val file = dir.resolve(marker)
+    file.isFile && file.canonicalFile.startsWith(root)
+}
+
+private fun electronImage(dir: File): Boolean {
+    val root = dir.canonicalFile
+    if (electronBundle(dir, root)) return true
+    // AppImages can bundle the runtime under usr/lib/<app>, usr/share/<app> or opt/<app>.
+    return listOf("usr", "usr/bin", "usr/lib", "usr/lib64", "usr/share", "opt").any { path ->
+        val parent = dir.resolve(path)
+        if (!parent.isDirectory || !parent.canonicalFile.startsWith(root)) return@any false
+        electronBundle(parent, root) || parent.listFiles().orEmpty().asSequence()
+            .filter { it.isDirectory }.take(96).any { electronBundle(it, root) }
+    }
+}
+
 // Resolve only a package's own executables. Never evaluate an Exec line as shell code.
 internal fun desktopEntry(root: File, app: LinuxApp): DesktopEntry {
     val fallback = DesktopEntry(app.bin, app.command, app.bin)
-    if (!app.desktop || app.image) return fallback
+    if (!app.desktop) return fallback
+    if (app.image) {
+        val dir = root.resolve("opt/termfold-images/" + app.id)
+        return fallback.copy(electron = dir.canonicalFile.startsWith(root.canonicalFile) && electronImage(dir))
+    }
     val manifest = root.resolve("var/lib/dpkg/info/" + app.pkg + ".list")
     if (!manifest.isFile) return fallback
-    val files = manifest.useLines { lines -> lines.filter {
-        it.startsWith("/usr/share/applications/") && it.endsWith(".desktop") ||
-            it.startsWith("/opt/") || it.startsWith("/usr/bin/") || it.startsWith("/usr/lib/") ||
-            it.startsWith("/usr/games/") || it.startsWith("/usr/share/" + app.pkg + "/")
-    }.toSet() }
-    val entries = files.asSequence().filter { it.startsWith("/usr/share/applications/") && it.endsWith(".desktop") }
-        .mapNotNull { path ->
+    val guest = root.canonicalFile
+    val desktopEntries = mutableListOf<DesktopEntry>()
+    var bundled = false
+    // Only retain desktop metadata and command candidates, even for large package manifests.
+    manifest.forEachLine { path ->
+        if (path.startsWith("/usr/share/applications/") && path.endsWith(".desktop")) {
             val file = root.resolve(path.drop(1))
-            if (!file.isFile || file.length() > 131072 || !file.canonicalFile.startsWith(root.canonicalFile)) return@mapNotNull null
-            val entry = parseDesktop(file.readText()) ?: return@mapNotNull null
-            val pathInPackage = files.firstOrNull {
-                it == entry.executable || (!entry.executable.startsWith('/') &&
-                    it in listOf("/usr/bin/" + entry.executable, "/usr/games/" + entry.executable))
-            } ?: return@mapNotNull null
-            if (!root.resolve(pathInPackage.drop(1)).canExecute()) return@mapNotNull null
-            entry.copy(executable = pathInPackage)
-        }.toList()
+            if (file.isFile && file.length() <= 131072 && file.canonicalFile.startsWith(guest)) {
+                parseDesktop(file.readText())?.let { desktopEntries.add(it) }
+            }
+        } else if (!bundled && path.startsWith('/') && electronSuffixes.any { path.endsWith(it) }) {
+            val file = root.resolve(path.drop(1))
+            bundled = file.isFile && file.canonicalFile.startsWith(guest)
+        }
+    }
+    fun candidates(bin: String) = if (bin.startsWith('/')) listOf(bin)
+        else listOf("/usr/bin/$bin", "/usr/games/$bin")
+    val paths = desktopEntries.flatMapTo(mutableSetOf()) { candidates(it.executable) }
+    paths.addAll(candidates(app.bin))
+    val files = manifest.useLines { lines -> lines.filter { it in paths }.toSet() }
+    val entries = desktopEntries.mapNotNull { entry ->
+        val path = candidates(entry.executable).firstOrNull { it in files } ?: return@mapNotNull null
+        if (!root.resolve(path.drop(1)).canExecute()) return@mapNotNull null
+        entry.copy(executable = path)
+    }
     val exact = entries.firstOrNull { it.executable.substringAfterLast('/') == app.bin }
     val candidate = exact ?: entries.singleOrNull()?.takeIf { app.bin == app.pkg }
-    val path = candidate?.executable ?: files.firstOrNull { it == "/usr/bin/" + app.bin || it == "/usr/games/" + app.bin }
-        ?: return fallback
-    val dir = root.resolve(path.drop(1)).parentFile ?: return fallback
-    val electron = dir.resolve("chrome-sandbox").isFile || dir.resolve("resources/app.asar").isFile ||
-        dir.resolve("chrome_crashpad_handler").isFile || path == "/usr/bin/chromium"
+    val path = candidate?.executable ?: candidates(app.bin).firstOrNull { it in files }
+        ?: return fallback.copy(electron = bundled)
+    // A /usr/bin symlink can lead to an Electron wrapper beside its resources.
+    // Keep the original launch path so the wrapper can perform its own setup.
+    val resolved = root.resolve(path.drop(1)).canonicalFile
+    if (!resolved.startsWith(root.canonicalFile)) return fallback
+    val dir = resolved.parentFile ?: return fallback
+    val electron = bundled || path == "/usr/bin/chromium" ||
+        (dir != guest.resolve("usr/bin") && dir != guest.resolve("usr/games") && electronBundle(dir, guest))
     return (candidate ?: fallback).copy(executable = path, electron = electron)
 }
 
@@ -144,4 +185,12 @@ internal fun isTextCursor(width: Int, height: Int, mask: ByteArray): Boolean {
     return (top+span/3..bottom-span/3).all {
         kotlin.math.abs(left[it]+right[it]-center) <= 2 && right[it]-left[it]+1 in 1..(spine+1)
     }
+}
+
+/** Reveal the tapped line with room for the rest of its composer, without scaling. */
+internal fun keyboardPan(height: Int, overlap: Int, target: Int, margin: Int): Int {
+    val covered = overlap.coerceIn(0, height)
+    val visible = height - covered
+    val clearance = minOf(margin, visible / 3)
+    return (target + clearance - visible).coerceIn(0, covered)
 }

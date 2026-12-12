@@ -6,6 +6,14 @@ import java.io.File
 import java.nio.file.Files
 
 class DesktopEntryTest {
+    @Test fun keyboardRevealsOnlyObscuredFieldsAndRestoresOnDismiss() {
+        assertEquals(0, keyboardPan(2455, 990, 320, 203))
+        assertEquals(990, keyboardPan(2455, 990, 2265, 203))
+        assertEquals(338, keyboardPan(2455, 990, 1600, 203))
+        assertEquals(0, keyboardPan(2455, 0, 2265, 203))
+        assertEquals(590, keyboardPan(800, 650, 690, 200))
+    }
+
     @Test fun sharedUpdatesCoverCompleteBands() {
         assertEquals(0..19, frameBands(2455, 0, 2455))
         assertEquals(19..19, frameBands(2455, 2432, 23))
@@ -57,6 +65,41 @@ class DesktopEntryTest {
             assertEquals(DesktopEntry("OpenCode",bin,"ai.opencode",true), desktopEntry(root,app))
             assertEquals("opencode", desktopEntry(root,app.copy(desktop=false)).executable)
             assertEquals("other", desktopEntry(root,app.copy(bin="other")).executable)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun detectsElectronLauncherWithBrowserCrashHandler() {
+        val root = Files.createTempDirectory("desktop-launcher").toFile()
+        try {
+            fun put(path: String, contents: String = "") = root.resolve(path).apply {
+                parentFile?.mkdirs()
+                writeText(contents)
+            }
+            put("usr/bin/client").setExecutable(true)
+            put("usr/lib/vendor/browser_crashpad_handler")
+            put("var/lib/dpkg/info/client.list", "/usr/bin/client\n/usr/lib/vendor/browser_crashpad_handler\n")
+            val entry = desktopEntry(root, LinuxApp("client", "client", true))
+            assertTrue(entry.electron)
+            assertEquals("/usr/bin/client", entry.executable)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun detectsNestedAppImageRuntimeWithoutRunningAppRun() {
+        val root = Files.createTempDirectory("appimage-test").toFile()
+        try {
+            val app = LinuxApp("image-demo", "demo", true, "demo", image = true)
+            val marker = root.resolve("opt/termfold-images/demo/usr/lib/vendor/resources/app.asar")
+            marker.parentFile?.mkdirs()
+            assertFalse(desktopEntry(root, app).electron)
+            marker.writeText("fixture")
+            val entry = desktopEntry(root, app)
+            assertTrue(entry.electron)
+            assertEquals(app.command, entry.executable)
+            assertFalse(desktopEntry(root, app.copy(desktop=false)).electron)
         } finally {
             root.deleteRecursively()
         }

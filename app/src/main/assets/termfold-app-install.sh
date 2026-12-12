@@ -22,7 +22,19 @@ if [ -n "$image_id" ]; then
   deps+=(squashfs-tools)
 fi
 install_packages() {
-  apt-get -o APT::Status-Fd=1 -y --no-install-recommends --no-remove -o Dpkg::Options::=--force-confold install "$@"
+  local -a cmd=(apt-get -o APT::Status-Fd=1 -y --no-install-recommends --no-remove -o Dpkg::Options::=--force-confold install)
+  local rc
+  "${cmd[@]}" "$@" && return 0
+  rc=$?
+  # Debian adduser may create tss, then fail setting its comment because Android
+  # disallows the hard link used by usermod. The postinst skips existing users.
+  if [ "$(dpkg-query -W -f='${db:Status-Status}' tpm-udev 2>/dev/null)" = half-configured ] &&
+     getent passwd tss >/dev/null && getent group tss >/dev/null; then
+    dpkg --configure tpm-udev || return $?
+    "${cmd[@]}" "$@"
+  else
+    return "$rc"
+  fi
 }
 if [ -z "$local_file" ]; then
   apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update

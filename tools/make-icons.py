@@ -1,4 +1,4 @@
-"""Builds the launcher icon layers from the source logo (tools/brand/logo-source.png).
+"""Builds bitmap assets from the source logo (tools/brand/logo-source.png).
 
 The folded prompt source already has alpha. Package it at each Android density.
 
@@ -6,8 +6,7 @@ The folded prompt source already has alpha. Package it at each Android density.
   - mipmap-*/ic_launcher_monochrome.png: the same silhouette in white, for themed icons
   - tools/brand/logo-mark.png: the transparent mark at full resolution (README, video)
 
-The background layer is a solid colour (@color/icon_bg), so every launcher mask is filled edge
-to edge with no frame.
+The adaptive launcher uses drawable/launcher_prompt.xml directly.
 
     py -3 tools/make-icons.py
 """
