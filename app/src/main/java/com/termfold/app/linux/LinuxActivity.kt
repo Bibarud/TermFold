@@ -45,7 +45,17 @@ import java.io.File
 import java.util.UUID
 
 /** Accept only an opaque ID of a locally installed launcher, never command text from intents. */
-class LinuxActivity : ComponentActivity() {
+/** Legacy pinned shortcuts still target this component and supply only a launcher ID. */
+class LinuxActivity : android.app.Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val id = intent.getStringExtra("launcher")
+        LinuxApps.list(this).firstOrNull { it.id == id }?.let { LinuxApps.open(this, it) }
+        finish()
+    }
+}
+
+class LinuxWindowActivity : ComponentActivity() {
     private var display: Desktop? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,10 +76,14 @@ class LinuxActivity : ComponentActivity() {
                 } else {
                     val settings = remember { getSharedPreferences("linux_display",0) }
                     val metadata by produceState<Launcher?>(null,app) {
-                        value = withContext(Dispatchers.IO) { launcher(this@LinuxActivity, app) }
+                        value = withContext(Dispatchers.IO) { launcher(this@LinuxWindowActivity, app) }
                     }
                     val resolved = metadata ?: return@TermFoldTheme
                     val entry = resolved.entry
+                    LaunchedEffect(resolved) {
+                        @Suppress("DEPRECATION")
+                        setTaskDescription(android.app.ActivityManager.TaskDescription(entry.name, resolved.bitmap))
+                    }
                     var firefoxMode by remember { mutableStateOf<Boolean?>(null) }
                     if (app.firefox && firefoxMode == null) {
                         AlertDialog(onDismissRequest={ finish() }, shape=androidx.compose.ui.graphics.RectangleShape,
@@ -132,7 +146,7 @@ class LinuxActivity : ComponentActivity() {
                                 val density = LocalDensity.current
                                 val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                                 val overlap = (WindowInsets.ime.getBottom(density) - safe.getBottom(density)).coerceAtLeast(0)
-                                AndroidView(factory={ Desktop(this@LinuxActivity,entry,when { firefoxMode==true -> "firefox"; electron==true -> "electron"; else -> "standard" },scalePercent,pointer,{ if (childError == null) childError=it }) { status=it }.also { display=it } },
+                                AndroidView(factory={ Desktop(this@LinuxWindowActivity,entry,when { firefoxMode==true -> "firefox"; electron==true -> "electron"; else -> "standard" },scalePercent,pointer,{ if (childError == null) childError=it }) { status=it }.also { display=it } },
                                     modifier=Modifier.fillMaxSize(),
                                     update = { it.keyboardOverlap(overlap) })
                                 val failure=status?.takeIf { it.isNotBlank() }
@@ -172,7 +186,7 @@ class LinuxActivity : ComponentActivity() {
     }
 }
 
-private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val launchMode: String, private val scalePercent: Int,
+private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, val launchMode: String, private val scalePercent: Int,
     @Volatile private var pointerVisible: Boolean, val childFailure: (String)->Unit, val status: (String)->Unit) : android.widget.FrameLayout(host) {
     private val socket = LocalSocket()
     private val frames = LocalSocket()
@@ -248,102 +262,107 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val laun
         if (android.os.Build.VERSION.SDK_INT >= 35) setRequestedFrameRate(hz)
         val fps = kotlin.math.round(hz).toInt().coerceIn(1, 240)
         host.lifecycleScope.launch(Dispatchers.IO) {
-            val number=kotlin.random.Random.nextInt(100,32000).toString()
-            val guest="/tmp/tf-$number"
-            val dir=File(ShellPaths.rootfsDir(context),guest.drop(1))
-            if (!dir.mkdir()) {
-                post { status("Cannot create display directory. Reopen the app.") }
-                return@launch
+            val key = host.intent.dataString ?: return@launch
+            DisplaySessions.run(key) { if (!closed) runDisplay(geometry, dpi, fps, w.toLong() * h) }
+        }
+    }
+
+    private suspend fun runDisplay(geometry: String, dpi: Int, fps: Int, pixels: Long) = coroutineScope {
+        val number=kotlin.random.Random.nextInt(100,32000).toString()
+        val guest="/tmp/tf-$number"
+        val dir=File(ShellPaths.rootfsDir(context),guest.drop(1))
+        if (!dir.mkdir()) {
+            post { status("Cannot create display directory. Reopen the app.") }
+            return@coroutineScope
+        }
+        val log=java.util.concurrent.atomic.AtomicReference("")
+        try {
+            runCatching { startRenderer(dir) }.onFailure { android.util.Log.w("TermFoldGL","GPU bridge unavailable",it) }
+            if (closed) return@coroutineScope
+            val fast = android.os.Build.VERSION.SDK_INT >= 30 &&
+                android.os.Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a" && pixels <= 6_000_000 &&
+                runCatching {
+                    val helper = File(dir,"capture")
+                    context.assets.open("x-frame-arm64").use { src -> helper.outputStream().use { src.copyTo(it) } }
+                    helper.setExecutable(true)
+                }.getOrDefault(false)
+            val p=LinuxApps.process(context,"termfold-display.sh",number,guest,geometry,entry.executable,
+                dpi.toString(), launchMode, fps.toString())
+            process=p
+            if (closed) { p.outputStream.close(); return@coroutineScope }
+            launch {
+                runCatching { p.inputStream.bufferedReader().forEachLine { if(it.isNotBlank()) {
+                    if (it.startsWith("TermFoldGL:")) {
+                        android.util.Log.i("TermFoldGL",it.take(200))
+                        if (it == "TermFoldGL: software") renderer?.destroy()
+                    } else {
+                        val line = it.take(300)
+                        val tail = (log.get() + "\n" + line).lines().takeLast(12).joinToString("\n")
+                        log.set(tail)
+                        if (isChildFailure(line)) post { childFailure(tail) }
+                    }
+                } } }
             }
-            val log=java.util.concurrent.atomic.AtomicReference("")
-            try {
-                runCatching { startRenderer(dir) }.onFailure { android.util.Log.w("TermFoldGL","GPU bridge unavailable",it) }
-                if (closed) return@launch
-                val fast = android.os.Build.VERSION.SDK_INT >= 30 &&
-                    android.os.Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a" && w.toLong()*h <= 6_000_000 &&
-                    runCatching {
-                        val helper = File(dir,"capture")
-                        context.assets.open("x-frame-arm64").use { src -> helper.outputStream().use { src.copyTo(it) } }
-                        helper.setExecutable(true)
-                    }.getOrDefault(false)
-                val p=LinuxApps.process(context,"termfold-display.sh",number,guest,geometry,entry.executable,
-                    dpi.toString(), launchMode, fps.toString())
-                process=p
-                if (closed) { p.outputStream.close(); return@launch }
-                launch {
-                    runCatching { p.inputStream.bufferedReader().forEachLine { if(it.isNotBlank()) {
-                        if (it.startsWith("TermFoldGL:")) {
-                            android.util.Log.i("TermFoldGL",it.take(200))
-                            if (it == "TermFoldGL: software") renderer?.destroy()
-                        } else {
-                            val line = it.take(300)
-                            val tail = (log.get() + "\n" + line).lines().takeLast(12).joinToString("\n")
-                            log.set(tail)
-                            if (isChildFailure(line)) post { childFailure(tail) }
-                        }
-                    } } }
-                }
-                val path=File(dir,"view")
-                withTimeout(30000) {
-                    while(!path.exists() && p.isAlive) delay(80)
-                }
-                check(p.isAlive) { "Display failed to start" }
-                socket.connect(LocalSocketAddress(path.path,LocalSocketAddress.Namespace.FILESYSTEM))
-                val fb=Framebuffer(socket.fileDescriptor,socket.outputStream)
-                fb.shared=fast
-                fb.connect()
-                frame=fb
-                if (fast && android.os.Build.VERSION.SDK_INT >= 30) launch {
-                    try {
-                        val endpoint = File(dir, "frames")
-                        withTimeout(2000) { while (!endpoint.exists() && !closed) delay(20) }
-                        if (!closed) readFrames(endpoint,fb)
-                    } catch (ex: Exception) {
-                        if (!closed) android.util.Log.w("TermFoldGL", "Using socket frames",ex)
-                    } finally {
-                        runCatching { frames.close() }
-                        fb.shared=false
-                        if (!closed) runCatching { fb.request(false) }
-                    }
-                }
-                post {
-                    invalidate()
-                    requestFocus()
-                    // A deliberately blank window must still be reachable.
-                    if (starting && !closed) postDelayed(reveal, 25000)
-                }
-                // X clients can map their first window before the first incremental request.
-                // Repaint during startup even if the user has not touched the screen yet.
-                launch {
-                    runCatching {
-                        for (ms in listOf(500L, 1200L, 2400L)) {
-                            delay(ms)
-                            if (closed) break
-                            fb.request(false)
-                        }
-                    }
-                }
-                launch { runCatching { for (event in events) event(fb) } }
-                fb.pump { present() }
-            } catch (e: Exception) {
-                if (!closed) {
-                    // The launcher records a successful client exit before tearing down X.
-                    if (File(dir, "client-closed").isFile) {
-                        post { host.finish() }
-                        return@launch
-                    }
-                    delay(150)
-                    val detail = log.get().trim().ifEmpty { e.message ?: "Display closed" }
-                    post { status("App ended.\n" + detail) }
-                }
-            } finally {
-                close()
-                val guestProcess = process
-                if (guestProcess != null && !guestProcess.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
-                    guestProcess.destroy()
-                }
-                dir.deleteRecursively()
+            val path=File(dir,"view")
+            withTimeout(30000) {
+                while(!path.exists() && p.isAlive) delay(80)
             }
+            check(p.isAlive) { "Display failed to start" }
+            socket.connect(LocalSocketAddress(path.path,LocalSocketAddress.Namespace.FILESYSTEM))
+            val fb=Framebuffer(socket.fileDescriptor,socket.outputStream)
+            fb.shared=fast
+            fb.connect()
+            frame=fb
+            if (fast && android.os.Build.VERSION.SDK_INT >= 30) launch {
+                try {
+                    val endpoint = File(dir, "frames")
+                    withTimeout(2000) { while (!endpoint.exists() && !closed) delay(20) }
+                    if (!closed) readFrames(endpoint,fb)
+                } catch (ex: Exception) {
+                    if (!closed) android.util.Log.w("TermFoldGL", "Using socket frames",ex)
+                } finally {
+                    runCatching { frames.close() }
+                    fb.shared=false
+                    if (!closed) runCatching { fb.request(false) }
+                }
+            }
+            post {
+                invalidate()
+                requestFocus()
+                // A deliberately blank window must still be reachable.
+                if (starting && !closed) postDelayed(reveal, 25000)
+            }
+            // X clients can map their first window before the first incremental request.
+            // Repaint during startup even if the user has not touched the screen yet.
+            launch {
+                runCatching {
+                    for (ms in listOf(500L, 1200L, 2400L)) {
+                        delay(ms)
+                        if (closed) break
+                        fb.request(false)
+                    }
+                }
+            }
+            launch { runCatching { for (event in events) event(fb) } }
+            fb.pump { present() }
+        } catch (e: Exception) {
+            if (!closed) {
+                // The launcher records a successful client exit before tearing down X.
+                if (File(dir, "client-closed").isFile) {
+                    post { host.finish() }
+                    return@coroutineScope
+                }
+                delay(150)
+                val detail = log.get().trim().ifEmpty { e.message ?: "Display closed" }
+                post { status("App ended.\n" + detail) }
+            }
+        } finally {
+            close()
+            val guestProcess = process
+            if (guestProcess != null && !guestProcess.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                guestProcess.destroy()
+            }
+            dir.deleteRecursively()
         }
     }
     fun close() {

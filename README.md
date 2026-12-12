@@ -81,6 +81,10 @@ Styled output, full-screen applications and mixed-direction editing may still ha
 compatibility shim. Some agent publishers only distribute 64-bit binaries. Use a plain shell
 on these devices.
 
+## Switch between running apps
+
+On `main` after v2.4.3, each Linux launcher opens in its own Android task. Tap the same icon in Apps or on your home screen to return to that window. Use Android Recents to switch between apps. Close a window with **×** to end its session.
+
 ## Troubleshoot Linux apps
 
 These controls are on `main` after v2.4.3.

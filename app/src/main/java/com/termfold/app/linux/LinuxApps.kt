@@ -1,5 +1,6 @@
 package com.termfold.app.linux
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.content.Intent
@@ -54,8 +55,31 @@ internal object LinuxApps {
     val operation = MutableStateFlow<LinuxApp?>(null)
     val progress = MutableStateFlow(PackageProgress("Preparing"))
     val revision = MutableStateFlow(0)
-    fun intent(c: Context, app: LinuxApp) = Intent(c, LinuxActivity::class.java)
+    // Keep the exported entry point stable for shortcuts pinned before document windows.
+    private fun intent(c: Context, app: LinuxApp) = Intent(c, LinuxActivity::class.java)
         .setAction(Intent.ACTION_MAIN).putExtra("launcher", app.id)
+
+    fun open(c: Context, app: LinuxApp) {
+        val window = Intent(c, LinuxWindowActivity::class.java)
+            .setData(Uri.fromParts("termfold-window", app.id, null))
+            .putExtra("launcher", app.id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+        // Move the whole document without clearing its activity or re-running the launcher.
+        // Android also matches the component + data URI if two starts race.
+        for (task in c.getSystemService(ActivityManager::class.java).appTasks) {
+            try {
+                val base = task.taskInfo.baseIntent
+                if (base.component == window.component && base.data == window.data) {
+                    task.moveToFront()
+                    return
+                }
+            } catch (_: IllegalArgumentException) {
+                // The user dismissed this task from Recents during enumeration.
+            }
+        }
+        c.startActivity(window)
+    }
+
     fun pin(c: Context, app: LinuxApp, launcher: Launcher?) {
         val manager = c.getSystemService(ShortcutManager::class.java)
         val info = ShortcutInfo.Builder(c,app.id).setShortLabel(launcher?.entry?.name ?: app.bin)

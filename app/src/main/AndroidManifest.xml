@@ -34,6 +34,13 @@
         <activity
             android:name=".linux.LinuxActivity"
             android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.TermFold.Translucent" />
+
+        <activity
+            android:name=".linux.LinuxWindowActivity"
+            android:exported="false"
+            android:taskAffinity=""
             android:hardwareAccelerated="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|density"
             android:windowSoftInputMode="adjustNothing" />

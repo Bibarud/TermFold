@@ -58,7 +58,7 @@ fun AppsScreen() {
             Box {
                 AppTile(title, app.bin, meta, operation?.pkg != app.pkg,
                     onOptions={ if (!busy) options=app }) {
-                    c.startActivity(LinuxApps.intent(c,app))
+                    LinuxApps.open(c,app)
                 }
                 IconButton({ options=app }, enabled=!busy, modifier=Modifier.align(Alignment.TopEnd).size(32.dp)) {
                     Icon(TermFoldIcons.More,"Options for $title",Modifier.size(18.dp),tint=Palette.TextDim)
