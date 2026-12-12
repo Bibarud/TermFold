@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">TermFold</string>
+    <string name="app_name" translatable="false">TermFold Mobile</string>
 
     <string name="folders_title">Projects</string>
     <string name="settings_title">Settings</string>
@@ -374,4 +374,14 @@
     <string name="terminal_controls">Terminal controls</string>
     <string name="acp_hide">Hide</string>
     <string name="acp_hide_confirm">Hide from TermFold history? The agent keeps its copy.</string>
+    <string name="legacy_copy">Copy from TermFold 2.3</string>
+    <string name="legacy_info">Open the folder picker menu. Choose TermFold → projects, or one folder inside it. Only visible files are copied. Hidden files such as .git and .env, Linux packages, sessions and sign-ins stay in the old app. Keep it installed until you verify your copies.</string>
+    <string name="legacy_choose">Choose folder</string>
+    <string name="legacy_later">Later</string>
+    <string name="linux_apps">Apps</string>
+    <string name="close_shell">Close shell</string>
+    <string name="delete_shell">Delete shell</string>
+    <string name="delete_session">Delete session</string>
+    <string name="delete_session_body">This stops the session and removes its saved entry. Project files stay on disk.</string>
+    <string name="close_shell_body">Closing stops running commands. Deleting also removes the saved shell. Project files stay on disk.</string>
 </resources>

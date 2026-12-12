@@ -18,6 +18,8 @@
          background killer. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <queries><package android:name="com.termfold.app" /></queries>
+
     <application
         android:name=".TermFoldApp"
         android:allowBackup="false"
@@ -28,6 +30,13 @@
         android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.TermFold">
+
+        <activity
+            android:name=".linux.LinuxActivity"
+            android:exported="true"
+            android:hardwareAccelerated="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|density"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".MainActivity"

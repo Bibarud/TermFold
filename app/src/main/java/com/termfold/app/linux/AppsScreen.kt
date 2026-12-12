@@ -1,0 +1,73 @@
+package com.termfold.app.linux
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.termfold.app.ui.theme.*
+
+@Composable
+fun AppsScreen() {
+    val c = LocalContext.current
+    val busy by LinuxApps.installing.collectAsState()
+    val status by LinuxApps.message.collectAsState()
+    val installed = remember(busy,c) { LinuxApps.list(c) }
+    var edit by remember { mutableStateOf<LinuxApp?>(null) }
+    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding=PaddingValues(18.dp)) {
+        item {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("Linux apps", Modifier.weight(1f), color=Palette.Text, style=MaterialTheme.typography.titleLarge)
+                Button({ edit=LinuxApp("","",true) }, enabled=!busy, shape=RectangleShape) { Text("+ Install") }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=14.dp))
+            if (status.isNotEmpty()) Text(status,Modifier.padding(vertical=12.dp),color=Palette.TextDim,style=MaterialTheme.typography.bodySmall)
+        }
+        items(installed,key={it.id}) { app ->
+            Row(Modifier.fillMaxWidth().clickable { c.startActivity(LinuxApps.intent(c,app)) }.heightIn(min=62.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Icon(if (app.desktop) TermFoldIcons.Grid else TermFoldIcons.Terminal,null,tint=Palette.Accent)
+                Text(app.bin,Modifier.weight(1f).padding(horizontal=14.dp),color=Palette.Text)
+                TextButton({ LinuxApps.pin(c,app) }) { Text("Pin") }
+                Icon(TermFoldIcons.ChevronRight,"Open",tint=Palette.TextDim)
+            }
+        }
+        item { Text("Discover",Modifier.padding(top=30.dp,bottom=12.dp),color=Palette.Text,style=MaterialTheme.typography.titleMedium) }
+        items(LinuxApps.suggestions.filter { app -> installed.none { it.bin==app.bin } }) { app ->
+            Row(Modifier.fillMaxWidth().clickable(enabled=!busy) { edit=app }.heightIn(min=56.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Icon(if(app.desktop) TermFoldIcons.Grid else TermFoldIcons.Terminal,null,tint=Palette.TextDim)
+                Text(app.bin,Modifier.weight(1f).padding(horizontal=14.dp),color=Palette.Text)
+                Text("+",color=Palette.Accent,style=MaterialTheme.typography.titleLarge)
+            }
+            HorizontalDivider(color=Palette.BorderSoft)
+        }
+    }
+    edit?.let { initial ->
+        var pkg by remember { mutableStateOf(initial.pkg) }
+        var bin by remember { mutableStateOf(initial.bin) }
+        var desktop by remember { mutableStateOf(initial.desktop) }
+        val app=LinuxApp(pkg.trim(),bin.trim().ifEmpty { pkg.trim() },desktop)
+        AlertDialog(onDismissRequest={edit=null},shape=RectangleShape,title={Text("Install from Debian")},
+            text={
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(pkg,{ pkg=it },label={Text("Package")},singleLine=true,shape=RectangleShape)
+                    OutlinedTextField(bin,{ bin=it },placeholder={Text(pkg)},label={Text("Executable")},singleLine=true,shape=RectangleShape)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Graphical app",Modifier.weight(1f))
+                        Switch(desktop,{desktop=it})
+                    }
+                    Text(if (desktop) "The first install also downloads the X11 desktop tools. Graphics support depends on the device."
+                        else "Opens in a terminal. The first session may install the Debian toolchain.",
+                        style=MaterialTheme.typography.bodySmall)
+                }
+            },
+            dismissButton={TextButton({edit=null}) { Text("Cancel") }},
+            confirmButton={TextButton({edit=null; LinuxApps.install(c,app)},enabled=app.valid && !busy) { Text("Install") }})
+    }
+}

@@ -1,4 +1,6 @@
-• Tile up to four shells on tablets or two on phones.
+• Installs alongside 2.3. Keep the old app and copy visible projects in Settings.
+• Install Debian apps and pin shortcuts. Graphics support varies.
+• Tile up to four shells. Tap × to close or delete.
 • Pick an app-wide theme, including pitch-black AMOLED.
 • Replay the first-launch tour from Settings.
 • Review ACP tool output and handle approvals in order.

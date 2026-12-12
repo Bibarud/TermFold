@@ -288,6 +288,55 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The old provider exposes the visible subset of ~/projects through a user-granted tree. */
+    fun copyLegacyProjects(uri: Uri) {
+        if (_job.value != null) return
+        val app = getApplication<Application>()
+        _job.value = ProjectJob(title = "Project import", progress = "Copying…")
+        viewModelScope.launch(Dispatchers.IO) {
+            val copies = mutableListOf<java.io.File>()
+            var staging: java.io.File? = null
+            try {
+                val root = android.provider.DocumentsContract.getTreeDocumentId(uri)
+                val parent = "home/projects"
+                val single = root.removePrefix("$parent/")
+                require(uri.authority == "com.termfold.app.documents" &&
+                    (root == parent || (root.startsWith("$parent/") && single.isNotBlank() && '/' !in single))) {
+                    "Select projects or one project inside TermFold 2.3."
+                }
+                val base = Projects.dir(app).apply { mkdirs() }
+                val temp = java.nio.file.Files.createTempDirectory(base.toPath(), ".transfer-").toFile()
+                staging = temp
+                val count = Projects.importTree(app, uri, temp) { progress ->
+                    _job.update { it?.copy(progress = progress) }
+                }
+                val sources = if (root == parent) {
+                    val children = checkNotNull(temp.listFiles()).toList()
+                    check(children.none { it.isFile }) {
+                        "The projects folder also contains loose files. Choose one project at a time."
+                    }
+                    children.map { it to it.name }
+                } else listOf(temp to single)
+                check(sources.isNotEmpty()) { "No visible project folders found." }
+                val foldersToAdd = sources.mapIndexed { i, (source, name) ->
+                    val target = Projects.newDirFor(app, name)
+                    java.nio.file.Files.move(source.toPath(), target.toPath())
+                    copies.add(target)
+                    newFolder(target, name, (folders.value.folders.size + i) % 6)
+                }
+                store.update { it.copy(folders = it.folders + foldersToAdd) }
+                copies.clear()
+                _job.update { it?.copy(done = true, folderId = foldersToAdd.first().id,
+                    progress = "Projects copied: ${foldersToAdd.size}. Visible files: $count. Check your copies before removing the old app.") }
+            } catch (e: Exception) {
+                copies.forEach { it.deleteRecursively() }
+                _job.update { it?.copy(error = e.message ?: "Could not copy projects") }
+            } finally {
+                staging?.deleteRecursively()
+            }
+        }
+    }
+
     fun renameFolder(folderId: String, name: String) {
         viewModelScope.launch {
             store.update { data ->

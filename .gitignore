@@ -18,7 +18,10 @@ app/src/main/assets/debian-*.bin
 app/src/main/assets/ubuntu-*.bin
 app/src/main/assets/ca-certificates.crt
 
-# Release signing key; regenerate with tools/make-keystore.ps1.
+# Never commit signing keys or recovery credentials.
 *.jks
+*.p12
+*.dpapi
+recovery.txt
 *.keystore
 

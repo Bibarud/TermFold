@@ -49,6 +49,7 @@ fun SettingsScreen(
     sessionCount: Int,
     onRepairShell: () -> Unit,
     onShowTour: () -> Unit,
+    onLegacyImport: (() -> Unit)?,
     modifier: Modifier = Modifier,
     wide: Boolean = false,
     onMigrateShell: () -> Unit = {},
@@ -90,6 +91,11 @@ fun SettingsScreen(
                     androidx.compose.material3.Icon(com.termfold.app.ui.theme.TermFoldIcons.ChevronRight,
                         null, tint = Palette.Accent, modifier = Modifier.size(18.dp))
                 }
+            }
+            if (shellState == ShellState.READY && onLegacyImport != null) item {
+                Text(stringResource(R.string.legacy_copy),
+                    Modifier.fillMaxWidth().clickable(onClick = onLegacyImport).padding(vertical = 16.dp),
+                    color = Palette.Accent, style = MaterialTheme.typography.labelLarge)
             }
             item { GroupLabel(stringResource(R.string.shell_title)) }
 

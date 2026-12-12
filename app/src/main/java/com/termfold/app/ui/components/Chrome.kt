@@ -39,6 +39,7 @@ import com.termfold.app.ui.theme.Motion
 enum class NavTab(val icon: ImageVector, val inactiveIcon: ImageVector, val labelRes: Int) {
     FOLDERS(TermFoldIcons.Home, TermFoldIcons.Home, R.string.cd_home),
     FILES(TermFoldIcons.Files, TermFoldIcons.Files, R.string.cd_files),
+    APPS(TermFoldIcons.Grid, TermFoldIcons.Grid, R.string.linux_apps),
     SETTINGS(TermFoldIcons.Gear, TermFoldIcons.Gear, R.string.cd_settings),
 }
 

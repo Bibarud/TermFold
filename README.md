@@ -17,6 +17,20 @@ A tiled Debian workspace for Android phones and tablets. Run a shell, review an 
 
 Recorded on an Android emulator running the development build. The signal meters are a Bash animation. Studio is a scripted ACP demo agent.
 
+## Moving from 2.3
+
+**Keep the old app installed.** TermFold Mobile 2.4 has a new Android package and signing key. Download the APK directly from GitHub. Android installs it alongside TermFold 2.3. The previous in-app updater cannot apply this release.
+
+1. Open TermFold Mobile and choose **Copy from TermFold 2.3** on first launch or in Settings.
+2. In the Android folder picker, open the side menu, select **TermFold** with the old orange icon, then **projects**. Choose that folder for all projects or select one project. Grant access.
+3. Check the copies in the new app. Hidden files such as `.git` and `.env`, Linux permissions, packages, sessions and sign-ins are **not** transferred by the folder picker. Back up your originals independently. For Git projects, push your work and clone it again to retain history.
+
+## Linux apps
+
+Open **Apps** and select a suggestion, or tap **+ Install** and enter a Debian package and its executable. For example, install `x11-apps` with the executable `xclock`. Turn off **Graphical app** for terminal tools such as `htop`. Tap an installed app to open it, or **Pin** to request an Android home-screen shortcut.
+
+Apps run inside the same Debian environment and share its files. The first graphical install downloads X11, Openbox, fonts and Mesa. On the test emulator, xclock and dependencies downloaded 107 MB and used 438 MB once installed. Rendering depends on device access to a compatible Linux graphics driver. Expect software rendering on most phones. Apps that require privileged services, a particular GPU, audio devices or a full desktop may fail.
+
 ## First launch
 
 After Debian unpacks, choose a theme and follow the five-step tour. Skip it at any time or reopen it from **Settings → Setup and guided tour**. The final step can take you straight to project creation.
@@ -32,7 +46,7 @@ for typing, paste and search. The window button switches between a single termin
 
 Tall phones stack two terminals when space allows. Wider screens fit two columns and up to
 four terminals. Opening the keyboard or file browser can reduce the visible count. Hidden
-shells keep running. The sliders button contains font and restart controls.
+shells keep running. Tap **×** to close the active shell or delete its saved entry. Closing stops its commands. Deleting also removes the entry from the project. Both keep the project files. The sliders button contains font and restart controls.
 
 Under **Settings → Linux environment** you can change the Debian mirror. Enter a base URL such as
 `https://deb.debian.org` that serves both `/debian` and `/debian-security`. Save and run
@@ -93,8 +107,7 @@ above) and it installs each new release for you.
 **Why not Google Play?** Play only accepts apps that target a recent Android version, and those
 are not allowed to run programs they ship themselves, which is exactly what a Linux environment
 does. TermFold targets an older version on purpose (Termux does the same), so it is distributed
-here instead. Every release is built from this repository and signed with the same key, and each
-one lists its SHA-256 checksum.
+here instead. Check the SHA-256 checksum on the release page. The TermFold Mobile signing certificate from 2.4 onward has SHA-256 fingerprint `FD47E6E52E2224BC86EDFECFFBDD04747410999CD0570724B527A6071CE6605A`.
 
 ## How it works
 
@@ -127,9 +140,7 @@ py -3 tools/fetch-ca-bundle.py        # the CA bundle, into assets/
 ./gradlew :app:assembleDebug
 ```
 
-Release builds are signed when `termfold-release.jks` exists at the repo root and
-`termfold.storePassword` is set in `local.properties` (or `TERMFOLD_STORE_PASSWORD` in the
-environment). Without them the release APK is built unsigned.
+Release builds are unsigned unless you configure `TERMFOLD_KEYSTORE` and `TERMFOLD_STORE_PASSWORD` with alias `termfold`. The maintainer signs the unsigned APK separately using `tools/sign-release.ps1`, which checks the expected signing certificate. Keep the private key and recovery credentials outside the checkout.
 
 Tests: `./gradlew :app:testDebugUnitTest`.
 

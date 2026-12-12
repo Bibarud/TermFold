@@ -75,8 +75,8 @@ object Projects {
         val rootDoc = DocumentsContract.getTreeDocumentId(treeUri)
         var count = 0
         fun copyChildren(documentId: String, target: File, depth: Int) {
-            if (depth > 64) return
-            target.mkdirs()
+            check(depth <= 64) { "Folder nesting exceeds 64 levels" }
+            check(target.mkdirs() || target.isDirectory) { "Cannot create project directory" }
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
             resolver.query(
                 children,
@@ -89,21 +89,25 @@ object Projects {
             )?.use { c ->
                 while (c.moveToNext()) {
                     val id = c.getString(0)
-                    val name = safeName(c.getString(1) ?: continue) ?: continue
+                    val raw = checkNotNull(c.getString(1)) { "Missing file name" }
+                    val name = checkNotNull(safeName(raw)) { "Invalid file name" }
+                    if (treeUri.authority == "com.termfold.app.documents") {
+                        check(raw == name && !File(target, name).exists()) { "Cannot safely copy $raw" }
+                    }
                     val mime = c.getString(2)
                     val out = File(target, name)
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                         copyChildren(id, out, depth + 1)
                     } else {
                         val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
-                        resolver.openInputStream(uri)?.use { input ->
+                        checkNotNull(resolver.openInputStream(uri)) { "Could not read $name" }.use { input ->
                             out.outputStream().use { input.copyTo(it, 1 shl 16) }
                         }
                         count++
                         if (count % 25 == 0) onProgress("$count files")
                     }
                 }
-            }
+            } ?: error("Could not read a source folder")
         }
         copyChildren(rootDoc, into, 0)
         return count

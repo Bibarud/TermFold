@@ -354,7 +354,37 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
     var showTour by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(context is MainActivity && !tourPrefs.getBoolean("tour_seen", false))
     }
-    if (showTour && shell.state == ShellState.READY) {
+    val hasLegacy = remember(context) {
+        context.packageManager.resolveContentProvider("com.termfold.app.documents", 0)?.packageName == "com.termfold.app"
+    }
+    var offerCopy by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(hasLegacy && context is MainActivity && !tourPrefs.getBoolean("legacy_offered", false))
+    }
+    val copyLegacy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.copyLegacyProjects(uri)
+    }
+    if (offerCopy && shell.state == ShellState.READY) {
+        fun closeOffer() {
+            offerCopy = false
+            tourPrefs.edit().putBoolean("legacy_offered", true).apply()
+        }
+        AlertDialog(
+            shape = androidx.compose.ui.graphics.RectangleShape,
+            onDismissRequest = { closeOffer() },
+            title = { Text(stringResource(R.string.legacy_copy)) },
+            text = { Text(stringResource(R.string.legacy_info)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    closeOffer()
+                    copyLegacy.launch(android.provider.DocumentsContract.buildDocumentUri(
+                        "com.termfold.app.documents", "home/projects"))
+                }) { Text(stringResource(R.string.legacy_choose)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { closeOffer() }) { Text(stringResource(R.string.legacy_later)) }
+            },
+        )
+    } else if (showTour && job == null && shell.state == ShellState.READY) {
         com.termfold.app.ui.screens.SetupTour { create ->
             tourPrefs.edit().putBoolean("tour_seen", true).apply()
             showTour = false
@@ -462,8 +492,11 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
 
                                 NavTab.FILES -> FileManagerScreen(wide = windowWidth.isWide)
 
+                                NavTab.APPS -> com.termfold.app.linux.AppsScreen()
+
                                 NavTab.SETTINGS -> SettingsScreen(
                                     onShowTour = { showTour = true },
+                                    onLegacyImport = if (hasLegacy) ({ offerCopy = true }) else null,
                                     shellState = shell.state,
                                     folderCount = data.folders.size,
                                     sessionCount = data.folders.sumOf { it.sessions.size },
@@ -558,6 +591,13 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
                             ),
                             onBack = { destination = Destination.Folder(folder.id) },
                             onRestart = { TerminalHost.restart(context) },
+                            onDeleteShell = { id, next ->
+                                if (current.sessionId == id) {
+                                    destination = if (next != null) Destination.Terminal(folder.id, next)
+                                        else Destination.Folder(folder.id)
+                                }
+                                viewModel.removeSession(folder.id, id)
+                            },
                             filesOpen = filesOpen,
                             onToggleFiles = { filesOpen = !filesOpen },
                         )
@@ -716,6 +756,7 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
         addSessionFor = addSessionFor,
         onDismissAddSession = { addSessionFor = null },
         folderNameFor = { id -> data.folder(id)?.name.orEmpty() },
+        sessionNameFor = { target -> data.folder(target.folderId)?.sessions?.find { it.id == target.sessionId }?.name.orEmpty() },
         sessionIdsFor = { id -> data.folder(id)?.sessions?.map { it.id }.orEmpty() },
     )
 }
@@ -733,15 +774,16 @@ private fun OptionsLayer(
     addSessionFor: String?,
     onDismissAddSession: () -> Unit,
     folderNameFor: (String) -> String,
+    sessionNameFor: (OptionsTarget.Session) -> String,
     sessionIdsFor: (String) -> List<String>,
 ) {
     optionsFor?.let { target ->
         val actions = listOf(
-            stringResource(R.string.action_remove) to { onRequestDelete(target) },
+            stringResource(if (target is OptionsTarget.Session) R.string.delete_session else R.string.action_remove) to { onRequestDelete(target) },
         )
 
         OptionsSheet(
-            title = folderNameFor(target.folderId),
+            title = if (target is OptionsTarget.Session) sessionNameFor(target) else folderNameFor(target.folderId),
             actions = actions,
             onDismiss = onDismissOptions,
         )
@@ -765,9 +807,9 @@ private fun OptionsLayer(
     confirmDelete?.let { target ->
         val isFolder = target is OptionsTarget.Folder
         ConfirmDialog(
-            title = if (isFolder) stringResource(R.string.project_delete_title, folderNameFor(target.folderId)) else stringResource(R.string.action_remove),
-            body = if (isFolder) stringResource(R.string.project_delete_body) else folderNameFor(target.folderId),
-            confirmLabel = if (isFolder) stringResource(R.string.files_delete) else stringResource(R.string.action_remove),
+            title = if (isFolder) stringResource(R.string.project_delete_title, folderNameFor(target.folderId)) else sessionNameFor(target as OptionsTarget.Session),
+            body = if (isFolder) stringResource(R.string.project_delete_body) else stringResource(R.string.delete_session_body),
+            confirmLabel = if (isFolder) stringResource(R.string.files_delete) else stringResource(R.string.delete_session),
             onConfirm = {
                 if (isFolder) {
                     // End the folder's running sessions before the definitions disappear,

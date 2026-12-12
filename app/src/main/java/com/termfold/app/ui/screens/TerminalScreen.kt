@@ -73,6 +73,7 @@ fun TerminalScreen(
     onNewShell: () -> String,
     onBack: () -> Unit,
     onRestart: () -> Unit,
+    onDeleteShell: ((String, String?) -> Unit)? = null,
     modifier: Modifier = Modifier,
     filesOpen: Boolean = false,
     onToggleFiles: () -> Unit = {},
@@ -213,11 +214,40 @@ fun TerminalScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
             .imePadding(),
     ) {
+        var closing by remember(sessionKey) { mutableStateOf(false) }
         val running = remember(generation, windows, active) {
             windows.filter { it == active || TerminalHost.sessionFor(TerminalHost.sessionKey(folder.id, it.id))?.isRunning == true }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth < 700.dp
+            if (closing) {
+                fun stop(delete: Boolean) {
+                    closing = false
+                    val next = running.firstOrNull { it != active }
+                    TerminalHost.closeSession(sessionKey)
+                    if (next == null) onBack() else focus(next.id)
+                    if (delete) onDeleteShell?.invoke(active.id, next?.id)
+                }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { closing = false },
+                    shape = androidx.compose.ui.graphics.RectangleShape,
+                    title = { Text(active.name) },
+                    text = { Text(if (onDeleteShell != null) stringResource(R.string.close_shell_body) else "This stops running commands.") },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { stop(false) }) {
+                            Text(stringResource(R.string.close_shell))
+                        }
+                    },
+                    dismissButton = {
+                        Row {
+                            androidx.compose.material3.TextButton(onClick = { closing = false }) { Text(stringResource(android.R.string.cancel)) }
+                            if (onDeleteShell != null) androidx.compose.material3.TextButton(onClick = { stop(true) }) {
+                                Text(stringResource(R.string.delete_shell), color = Palette.Pink)
+                            }
+                        }
+                    },
+                )
+            }
             val liveTitle by TerminalHost.title.collectAsStateWithLifecycle()
             val title = if (exited) stringResource(R.string.terminal_exited)
                 else "${folder.name} / ${liveTitle.ifBlank { sessionName }}"
@@ -247,6 +277,7 @@ fun TerminalScreen(
                     BareIconButton(TermFoldIcons.Plus, stringResource(R.string.new_shell_window), {
                         if (pendingShell == null) pendingShell = onNewShell()
                     })
+                    BareIconButton(TermFoldIcons.Close, stringResource(R.string.close_shell), { closing = true })
                     if (!compact) Text(title, Modifier.weight(1f).padding(horizontal = 10.dp),
                         fontFamily = Mono, fontSize = 13.sp, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (running.size > 1) {
