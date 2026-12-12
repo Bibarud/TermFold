@@ -113,10 +113,9 @@ fun EmbeddedTerminal(
                 TerminalHost.detach(sessionKey, view)
             },
             update = { view ->
-                val gainingFocus = focused && !view.isFocusable
+                if (!focused && view.hasFocus()) view.clearFocus()
                 view.isFocusable = focused
                 view.isFocusableInTouchMode = focused
-                if (gainingFocus) view.requestFocus()
                 view.setBackgroundColor(theme.background)
                 if (view.tag != px) {
                     view.setTextSize(px)

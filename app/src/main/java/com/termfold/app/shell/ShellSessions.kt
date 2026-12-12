@@ -5,6 +5,10 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import java.io.File
 
+// Termux reports -SIGINT for a direct signal and 128 + SIGINT for PRoot's exit.
+internal fun shouldRecoverPrompt(status: Int, promptOnly: Boolean): Boolean =
+    !promptOnly && (status == -2 || status == 130)
+
 /**
  * Creates the PTY-backed shell sessions that [TerminalHost] owns.
  *
@@ -25,6 +29,7 @@ object ShellSessions {
         workspace: String?,
         initialCommand: String,
         sessionName: String,
+        runSetup: Boolean = true,
     ): TerminalSession {
         // A session starts in its project's directory (/root/projects/app), or home.
         val guestCwd = Projects.guestPath(context, workspace)?.takeIf { workspace != null && File(workspace).isDirectory }
@@ -32,7 +37,7 @@ object ShellSessions {
 
         // Until the one-time environment setup has completed, every session runs it first, in
         // front of the user, then carries on to its prompt or preset.
-        val needsSetup = !ShellSetup.isDone(context)
+        val needsSetup = runSetup && !ShellSetup.isDone(context)
         // A session opened right after launch can beat the background refresh that installs the
         // script; installing here too (a few small files, skipped when unchanged) closes that gap.
         if (needsSetup) ShellSetup.install(context, ShellPaths.rootfsDir(context))

@@ -101,6 +101,13 @@ object TerminalHost : TerminalHostCallbacks {
     fun sessionFor(key: String) = entries[key]?.session
     fun bridgeFor(key: String) = entries[key]?.bridge
 
+    // Input can arrive between the tap and the next Compose effect.
+    fun selectRunning(key: String): com.termux.view.TerminalView? {
+        val entry = entries[key]?.takeIf { it.session.isRunning } ?: return null
+        if (currentKey != key) switchTo(key)
+        return views[key]?.takeIf { it.isAttachedToWindow && it.currentSession === entry.session }
+    }
+
     /**
      * UI hooks. They are functions rather than direct references because the UI can be detached
      * while the shell keeps running, and a detached terminal must not be written to.
@@ -203,17 +210,36 @@ object TerminalHost : TerminalHostCallbacks {
         Log.i(TAG, "Attached '${entry.spec.title}' (${entries.size} stored)")
     }
 
-    private fun open(context: Context, key: String, spec: Spec) {
+    // Never replay a saved command (which may have side effects) after an interrupt.
+    fun resumePrompt(context: Context, ended: TerminalSession) {
+        val key = currentKey ?: return
+        val entry = entries[key] ?: return
+        if (entry.session !== ended || ended.isRunning) return
+        destroy(key)
+        open(context.applicationContext, key, entry.spec, promptOnly = true)
+    }
+
+    private fun open(context: Context, key: String, spec: Spec, promptOnly: Boolean = false) {
         val callbacks = object : TerminalHostCallbacks by this {
             override fun terminalSession() = sessionFor(key)
             private var drawPending = false
             override fun onScreenUpdated() {
-                val view = views[key] ?: return
+                if (key !in views) return
                 if (drawPending) return
                 drawPending = true
-                view.postOnAnimation {
+                // A view can detach during an IME resize. Schedule on the UI frame
+                // itself so losing that view cannot permanently block future draws.
+                android.view.Choreographer.getInstance().postFrameCallback {
                     drawPending = false
                     views[key]?.onScreenUpdated()
+                }
+            }
+            override fun onSessionFinished(session: TerminalSession) {
+                if (session === this@TerminalHost.session && key in views &&
+                    shouldRecoverPrompt(session.exitStatus, promptOnly)) {
+                    resumePrompt(context, session)
+                } else {
+                    this@TerminalHost.onSessionFinished(session)
                 }
             }
             override fun onTitleChanged(title: String) {
@@ -228,7 +254,8 @@ object TerminalHost : TerminalHostCallbacks {
             context = context,
             client = client,
             workspace = spec.workspace,
-            initialCommand = spec.initialCommand,
+            initialCommand = if (promptOnly) "" else spec.initialCommand,
+            runSetup = !promptOnly,
             sessionName = spec.title,
         )
 
@@ -244,6 +271,7 @@ object TerminalHost : TerminalHostCallbacks {
     /** Ends one stored session and forgets it, which also ends its PRoot process tree. */
     private fun destroy(key: String) {
         val entry = entries.remove(key) ?: return
+        views.remove(key)
         runCatching { entry.session.finishIfRunning() }
             .onFailure { Log.w(TAG, "Could not finish the session cleanly", it) }
         if (currentKey == key) {

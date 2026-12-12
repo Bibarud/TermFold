@@ -82,7 +82,11 @@ class TerminalBridge(
      * Deliberately a carriage return, not a line feed: that is what a terminal in raw mode
      * expects, and it is what the Enter key on a physical keyboard produces.
      */
-    fun sendEnter() = writeToTerminal("\r")
+    fun sendEnter() {
+        val session = host.terminalSession() ?: return
+        if (session.isRunning) writeToTerminal("\r")
+        else TerminalHost.resumePrompt(context, session)
+    }
 
     /** Sends a control character by its letter, e.g. `D` for Ctrl+D (end of input). */
     fun sendControl(letter: Char) {
@@ -186,13 +190,18 @@ class TerminalBridge(
 
     override fun shouldUseCtrlSpaceWorkaround(): Boolean = false
 
-    override fun isTerminalViewSelected(): Boolean = true
+    override fun isTerminalViewSelected(): Boolean = TerminalHost.currentBridge === this
 
     override fun copyModeChanged(copyMode: Boolean) {
         // Reported through the text-selection controller; no state to mirror.
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent, session: TerminalSession): Boolean {
+        if (!isTerminalViewSelected()) return true
+        if (!session.isRunning && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            if (event.repeatCount == 0) TerminalHost.resumePrompt(context, session)
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.repeatCount == 0) main.post { host.onBackPressed() }
             return true
@@ -232,6 +241,11 @@ class TerminalBridge(
         controlDown: Boolean,
         session: TerminalSession,
     ): Boolean {
+        if (!isTerminalViewSelected()) return true
+        if (!session.isRunning) {
+            if (codePoint == 10 || codePoint == 13) TerminalHost.resumePrompt(context, session)
+            return true
+        }
         markInput()
         if (!controlDown) return false
         // The on-screen Ctrl key plus v: the same clipboard paste as a hardware Ctrl+V.

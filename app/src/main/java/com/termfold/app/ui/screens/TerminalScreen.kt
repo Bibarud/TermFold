@@ -122,12 +122,9 @@ fun TerminalScreen(
     // Focus immediately on a tile switch so the first keystroke reaches the new shell.
     LaunchedEffect(sessionKey, terminalView) {
         val view = terminalView ?: return@LaunchedEffect
-        requestTerminalFocus(view, keyboard)
-        // A newly mounted AndroidView may not yet have a window token.
-        if (!view.isAttachedToWindow) {
-            androidx.compose.runtime.withFrameNanos { }
+        if (!view.isAttachedToWindow) androidx.compose.runtime.withFrameNanos { }
+        if (view.currentSession === TerminalHost.sessionFor(sessionKey))
             requestTerminalFocus(view, keyboard)
-        }
     }
 
     // The UI hooks are re-registered on every entry, because the previous screen may have left
@@ -168,7 +165,12 @@ fun TerminalScreen(
         altDown = false
         findOpen = false
         matches = emptyList()
-        terminalView = null
+        // Transfer native focus during the tap. Waiting for recomposition loses
+        // the first keystroke when the keyboard is already on screen.
+        terminalView = TerminalHost.selectRunning(TerminalHost.sessionKey(folder.id, id))?.apply {
+            isFocusableInTouchMode = true
+            requestFocus()
+        }
         selected = id
     }
 
@@ -332,7 +334,8 @@ fun TerminalScreen(
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val columns = if (maxWidth >= 660.dp) 2 else 1
-            val rows = if (maxHeight >= 440.dp) 2 else 1
+            // Leave both terminals mounted while the IME opens on portrait phones.
+            val rows = if (maxHeight >= 300.dp) 2 else 1
             val capacity = if (maximized) 1 else columns * rows
             val visible = running.take(capacity).toMutableList()
             if (active !in visible) visible[visible.lastIndex] = active
@@ -574,15 +577,16 @@ private fun requestTerminalFocus(
     view: com.termux.view.TerminalView?,
     keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?,
 ) {
-    if (view == null) return
-    view.requestFocus()
+    if (view == null || !view.isAttachedToWindow || view.currentSession !== TerminalHost.session) return
+    if (!view.requestFocus()) return
+    val imm = view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+    // A visible keyboard may still hold the previous tile's InputConnection.
+    if (imm?.isActive(view) == false) imm.restartInput(view)
     // Typing goes to the focused view either way; with a physical keyboard attached the
     // on-screen one would only cover the terminal.
     if (PhysicalKeyboard.inUse) return
     runCatching { keyboard?.show() }
     runCatching {
-        val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE)
-            as? android.view.inputmethod.InputMethodManager
         imm?.showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
     }
 }

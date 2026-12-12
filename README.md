@@ -111,6 +111,10 @@ For Google Antigravity on 64-bit devices, run `agy` in a shell or choose **ACP �
 
 Run an agent CLI in a shell or add an [ACP](https://agentclientprotocol.com) session. Sign in using the agent’s instructions. Available models, commands and history depend on the provider.
 
+**Codex ACP on Android.** If Bubblewrap reports `cannot establish app-server socket mount isolation`, ask Codex to use `run_approved` from the `termfold-shell` MCP server. For example, ask it to run `pwd` with `run_approved`. This requires Python 3 in the guest. Reopen the ACP session after updating TermFold.
+
+Review the project directory and arguments before choosing **Run once**. The command runs outside Bubblewrap and can access other Linux files. Approval covers the program and its child processes, including commands inside scripts. Each new request needs a separate decision. The fallback leaves Codex’s sandbox settings unchanged and is available only in TermFold’s Codex ACP sessions.
+
 - Type `/` for commands. Use `/new` for a fresh conversation and `/resume` when the agent supports history. **Hide** removes a conversation from TermFold’s list and keeps the provider’s copy.
 - Expand a tool call to inspect the output or diff. Approvals appear in order. Check the file or command before allowing it.
 - Send another message while the agent works to queue it. Paste a long block as a text attachment or attach an image.

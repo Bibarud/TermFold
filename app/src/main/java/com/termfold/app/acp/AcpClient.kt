@@ -229,12 +229,19 @@ class AcpClient(
      * "log in from a Shell, then reopen this session" works.
      */
     private val generation = AtomicLong()
+    private var commandApproval: CommandApproval? = null
+
+    private fun closeApproval() {
+        commandApproval?.close()
+        commandApproval = null
+    }
 
     @Synchronized
     fun start() {
         val retryable = _state.value.phase in setOf(AcpPhase.ERROR, AcpPhase.AUTH_REQUIRED, AcpPhase.CLOSED)
         if (running.get() && !retryable) return
         val attempt = generation.incrementAndGet()
+        closeApproval()
         running.set(true)
         writer = null
         stoppedByUser = false
@@ -354,8 +361,12 @@ class AcpClient(
             if (this.process !== process) return@Thread
             // The stream ending means the agent process is gone, and nothing will answer the
             // requests still waiting.
-            writer = null
-            _state.update { it.copy(permissions = emptyList(), agentBusy = false) }
+            synchronized(this@AcpClient) {
+                if (this.process !== process) return@Thread
+                writer = null
+                closeApproval()
+                _state.update { it.copy(permissions = emptyList(), agentBusy = false) }
+            }
             failPending("Agent process exited")
             // What the agent said on its way out is usually the actual reason.
             val said = recentStderr()
@@ -569,13 +580,39 @@ class AcpClient(
      * Tools TermFold gives every agent: its browser (open, read, click, type, screenshot...), as
      * an MCP server the agent starts inside the guest. Only offered once Node is installed.
      */
+    @Synchronized
     private fun mcpServers(): JSONArray {
         val rootfs = com.termfold.app.shell.ShellPaths.rootfsDir(context)
+        val servers = JSONArray()
+        if (agent.id == "codex-acp" && writer != null &&
+            File(rootfs, "usr/bin/python3").exists() && File(rootfs, "opt/termfold/approved-shell.py").isFile) {
+            val attempt = generation.get()
+            val approval = commandApproval ?: runCatching {
+                CommandApproval(workspaceGuestDir, show = { permission ->
+                    synchronized(this@AcpClient) {
+                        if (generation.get() != attempt || writer == null || stoppedByUser ||
+                            currentTurn == null || currentTurn === cancelledTurn) false
+                        else {
+                            _state.update { it.copy(permissions = it.permissions + permission) }
+                            true
+                        }
+                    }
+                }, dismiss = { decision ->
+                    _state.update { state ->
+                        state.copy(permissions = state.permissions.filterNot { it.requestId === decision })
+                    }
+                }).also { broker ->
+                    commandApproval = broker
+                    scope.launch { broker.serve() }
+                }
+            }.getOrNull()
+            if (approval != null) servers.put(approval.descriptor())
+        }
         val node = "/opt/node/bin/node"
         val tool = com.termfold.app.shell.ShellSetup.BROWSER_TOOL
-        if (!java.io.File(rootfs, node.trimStart('/')).exists() || !java.io.File(rootfs, tool.trimStart('/')).isFile) return JSONArray()
+        if (!java.io.File(rootfs, node.trimStart('/')).exists() || !java.io.File(rootfs, tool.trimStart('/')).isFile) return servers
         com.termfold.app.preview.BrowserBridge.start(context)
-        return JSONArray().put(
+        return servers.put(
             JSONObject()
                 .put("name", "termfold-browser")
                 .put("command", node)
@@ -694,6 +731,7 @@ class AcpClient(
                 synchronized(this@AcpClient) {
                     if (attempt == generation.get()) {
                         currentTurn = null
+                        commandApproval?.cancel()
                         turnInFlight = false
                         _state.update { it.copy(agentBusy = false) }
                         if (writer != null) sendNextQueued()
@@ -988,6 +1026,11 @@ class AcpClient(
         val first = _state.value.pendingPermission ?: return
         if (first.requestId != requestId || (optionId != null && first.options.none { it.id == optionId })) return
         _state.update { it.copy(permissions = it.permissions.filterNot { p -> p.requestId == requestId }) }
+        if (requestId is CommandApproval.Decision) {
+            requestId.result.complete(optionId == "once" && currentTurn != null &&
+                currentTurn !== cancelledTurn && !stoppedByUser && writer != null)
+            return
+        }
         val owner = process
         scope.launch {
             if (owner !== process) return@launch
@@ -1015,6 +1058,7 @@ class AcpClient(
     @Synchronized
     fun close() {
         generation.incrementAndGet()
+        closeApproval()
         writer = null
         closedByUser = true
         running.set(false)
@@ -1049,7 +1093,8 @@ class AcpClient(
         val turn = currentTurn ?: return
         if (turn === cancelledTurn) return
         cancelledTurn = turn
-        val approvals = _state.value.permissions
+        commandApproval?.cancel()
+        val approvals = _state.value.permissions.filterNot { it.requestId is CommandApproval.Decision }
         _state.update { it.copy(permissions = emptyList()) }
         scope.launch {
             if (owner !== process) return@launch
@@ -1180,7 +1225,7 @@ class AcpClient(
                         title = update.text("title").ifBlank { old?.title ?: "Tool call" },
                         kind = update.text("kind").ifBlank { old?.kind ?: "other" },
                         status = update.text("status").ifBlank { old?.status ?: "in_progress" },
-                        detail = detail.ifBlank { old?.detail.orEmpty() },
+                        detail = explainSandboxError(agent.id, detail).ifBlank { old?.detail.orEmpty() },
                         paths = paths.ifEmpty { old?.paths.orEmpty() },
                     )
                     state.copy(items = if (index < 0) state.items + call

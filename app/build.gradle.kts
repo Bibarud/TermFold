@@ -18,8 +18,8 @@ android {
         // runs in the untrusted_app domain and execve is denied outright. This is exactly why
         // Termux itself pins targetSdk=28. Without it the bundled PRoot cannot start at all.
         targetSdk = 28
-        versionCode = 26
-        versionName = "2.4.7"
+        versionCode = 27
+        versionName = "2.4.8"
     }
 
     androidResources {

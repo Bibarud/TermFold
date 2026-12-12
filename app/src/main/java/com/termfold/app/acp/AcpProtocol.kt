@@ -6,6 +6,13 @@ import org.json.JSONObject
 internal fun acceptsSession(active: String?, incoming: String) =
     active == null || incoming.isBlank() || incoming == active
 
+internal fun explainSandboxError(agentId: String, output: String): String {
+    if (agentId != "codex-acp" ||
+        !output.contains("cannot establish app-server socket mount isolation")) return output
+    return "Codex could not start Bubblewrap under Android PRoot. The command never ran. " +
+        "Ask Codex to use run_approved for a one-time command or the browser MCP tools for browser tasks.\n\n$output"
+}
+
 internal fun parsePermission(id: Any, params: JSONObject): AcpPendingPermission? {
     val options = params.optJSONArray("options") ?: return null
     val choices = buildList {

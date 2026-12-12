@@ -16,10 +16,13 @@ MARK="$STATE/setup-v1"
 
 mkdir -p "$STATE"
 
-# Two sessions opened at once must not run apt side by side; the second waits for the first.
+# Never leave a second pane at a blank, unresponsive terminal during setup.
 if command -v flock >/dev/null 2>&1; then
   exec 9>"$STATE/setup.lock"
-  flock 9
+  if ! flock -n 9; then
+    printf '\nSetup is running in another shell.\n'
+    exit 1
+  fi
 fi
 if [ -f "$MARK" ] && [ "${1:-}" != "--force" ]; then
   exit 0

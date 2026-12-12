@@ -5,6 +5,15 @@ import org.junit.Test
 import org.json.JSONObject
 
 class ProtocolTest {
+    @Test fun explainsOnlyCodexMountFailuresAndKeepsTheOriginalError() {
+        val message = "error building bubblewrap command: cannot establish app-server socket mount isolation"
+        val detail = explainSandboxError("codex-acp", message)
+        assertTrue(detail.contains("never ran"))
+        assertTrue(detail.endsWith(message))
+        assertEquals(message, explainSandboxError("other", message))
+        assertEquals("permission denied", explainSandboxError("codex-acp", "permission denied"))
+    }
+
     @Test fun permissionsKeepWireIdsAndContext() {
         val params = JSONObject("""{"toolCall":{"title":"Run","rawInput":{"command":"pwd"}},"options":[
             {"optionId":"once","kind":"allow_once","name":"Once"},{"optionId":"deny","kind":"reject_once"}]}""")

@@ -100,11 +100,18 @@ object ShellSetup {
     private fun installBrowserTools(context: Context, rootfs: File) {
         fun asset(name: String) = context.assets.open(name).use { it.readBytes().decodeToString() }.replace("\r\n", "\n")
         writeExecutable(File(rootfs, BROWSER_TOOL.trimStart('/')), asset("termfold-browser.js"))
+        writeIfChanged(File(rootfs, "opt/termfold/approved-shell.py"), asset("approved-shell.py"))
         val skill = asset("termfold-browser-skill.md")
         writeIfChanged(File(rootfs, "root/.claude/skills/termfold-browser/SKILL.md"), skill)
         // The other agents get the same guide, without the skill header.
-        val note = NOTE_START + "\n" + skill.substringAfter("\n---\n").trim() + "\n" + NOTE_END + "\n"
+        val browserNote = NOTE_START + "\n" + skill.substringAfter("\n---\n").trim() + "\n"
         AGENT_NOTES.forEach { path ->
+            val note = browserNote + (if (path == "root/.codex/AGENTS.md") {
+                "\nIf Bubblewrap cannot establish app-server socket mount isolation on Android, " +
+                    "use the termfold-shell run_approved MCP tool when available. Pass one executable " +
+                    "and its arguments per request. Explain why it needs to run outside Bubblewrap. " +
+                    "Wait for approval and respect denial. Use browser MCP tools directly.\n"
+            } else "") + NOTE_END + "\n"
             val file = File(rootfs, path)
             val current = if (file.isFile) file.readText() else ""
             val updated = if (current.contains(NOTE_START) && current.contains(NOTE_END)) {
