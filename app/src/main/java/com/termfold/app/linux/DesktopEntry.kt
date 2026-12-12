@@ -144,13 +144,16 @@ internal fun desktopSize(width: Int, height: Int, density: Float, percent: Int =
         kotlin.math.sqrt(12_000_000.0 / width / height))
     val w = (width * scale).toInt().coerceAtLeast(2) / 2 * 2
     val h = (height * scale).toInt().coerceAtLeast(2)
-    // Chromium enforces a minimum window width of 500 logical pixels.
+    // Firefox ESR enforces a 500 CSS pixel minimum. Leave space for rounding
+    // to Gecko app units even if the user increases display scaling.
+    val firefox = executable.substringAfterLast('/') in setOf("firefox", "firefox-esr")
     val logicalWidth = when (executable.substringAfterLast('/')) {
-        "chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome" -> 512.0
+        "firefox", "firefox-esr", "chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome" -> 512.0
         else -> 436.0
     }
     val uiScale = (minOf(density * scale, w / logicalWidth, h / 320.0) * percent / 100).coerceIn(1.0, 5.0)
-    return DesktopSize("${w}x$h", (96 * uiScale).toInt())
+    val fitted = if (firefox) minOf(uiScale, w / logicalWidth).coerceAtLeast(1.0) else uiScale
+    return DesktopSize("${w}x$h", (96 * fitted).toInt())
 }
 
 internal fun scrollSteps(delta: Float, density: Float, slop: Int): Int {

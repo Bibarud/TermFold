@@ -91,6 +91,8 @@ These controls are on `main` after v2.4.3.
 
 Choose **Settings → Repair agent** to pick an ACP agent. When a package operation fails, a graphical app stops unexpectedly or TermFold detects a child process crash, tap **Ask repair agent**. Review the draft, remove any private details and press Send. No report is sent automatically. The agent runs in your Debian home directory and can access your Linux files. Use a trusted agent and review its proposed changes. Permission prompts depend on the agent.
 
+Firefox requests mobile sites by default on phones and desktop sites on tablets. To change this, open the sliders in Firefox’s TermFold toolbar, toggle **Request mobile sites**, then save and close the window with **×**. Reopen Firefox for the change to take effect. Individual sites decide which layout to serve.
+
 If Firefox ESR tabs crash because the browser cannot load fonts, **Compatibility mode** disables Firefox's content sandbox for that launch. This exposes Linux files to greater risk from web content. Use it only with trusted content. Choose **Keep sandbox** for normal browsing.
 
 ## Working with agents

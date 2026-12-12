@@ -102,10 +102,14 @@ class LinuxWindowActivity : ComponentActivity() {
                     }
                     var pointer by remember { mutableStateOf(false) }
                     val scaleKey = "scale-" + app.id
+                    val mobileKey = "mobile-sites-" + app.id
+                    val phone = resources.configuration.smallestScreenWidthDp < 600
+                    val mobileSites = remember { app.firefox && settings.getBoolean(mobileKey,phone) }
                     val scalePercent = remember { settings.getInt(scaleKey,100) }
                     var sizing by remember { mutableStateOf(false) }
                     if (sizing) {
                         var value by remember { mutableIntStateOf(settings.getInt(scaleKey,100)) }
+                        var mobile by remember { mutableStateOf(settings.getBoolean(mobileKey,phone)) }
                         AlertDialog(onDismissRequest={ sizing=false }, title={ Text("Display size") },
                             shape=androidx.compose.ui.graphics.RectangleShape, text={
                                 Column {
@@ -114,10 +118,16 @@ class LinuxWindowActivity : ComponentActivity() {
                                         Text("$value%",Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                                         TextButton({ value+=10 },enabled=value<150) { Text("+") }
                                     }
+                                    if (app.firefox) Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Text("Request mobile sites",Modifier.weight(1f))
+                                        androidx.compose.material3.Switch(mobile,{ mobile=it })
+                                    }
                                     Text("Applies next time this app opens.")
                                 }
                             },confirmButton={ TextButton({
-                                settings.edit().putInt(scaleKey,value).apply()
+                                val editor = settings.edit().putInt(scaleKey,value)
+                                if (app.firefox) editor.putBoolean(mobileKey,mobile)
+                                editor.apply()
                                 sizing=false
                             }) { Text("Save") } },dismissButton={ TextButton({ sizing=false }) { Text("Cancel") } })
                     }
@@ -146,7 +156,7 @@ class LinuxWindowActivity : ComponentActivity() {
                                 val density = LocalDensity.current
                                 val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                                 val overlap = (WindowInsets.ime.getBottom(density) - safe.getBottom(density)).coerceAtLeast(0)
-                                AndroidView(factory={ Desktop(this@LinuxWindowActivity,entry,when { firefoxMode==true -> "firefox"; electron==true -> "electron"; else -> "standard" },scalePercent,pointer,{ if (childError == null) childError=it }) { status=it }.also { display=it } },
+                                AndroidView(factory={ Desktop(this@LinuxWindowActivity,entry,when { firefoxMode==true -> "firefox"; electron==true -> "electron"; else -> "standard" },scalePercent,mobileSites,pointer,{ if (childError == null) childError=it }) { status=it }.also { display=it } },
                                     modifier=Modifier.fillMaxSize(),
                                     update = { it.keyboardOverlap(overlap) })
                                 val failure=status?.takeIf { it.isNotBlank() }
@@ -187,7 +197,7 @@ class LinuxWindowActivity : ComponentActivity() {
 }
 
 private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, val launchMode: String, private val scalePercent: Int,
-    @Volatile private var pointerVisible: Boolean, val childFailure: (String)->Unit, val status: (String)->Unit) : android.widget.FrameLayout(host) {
+    private val mobileSites: Boolean, @Volatile private var pointerVisible: Boolean, val childFailure: (String)->Unit, val status: (String)->Unit) : android.widget.FrameLayout(host) {
     private val socket = LocalSocket()
     private val frames = LocalSocket()
     private val events=Channel<(Framebuffer)->Unit>(256)
@@ -287,7 +297,8 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
                     helper.setExecutable(true)
                 }.getOrDefault(false)
             val p=LinuxApps.process(context,"termfold-display.sh",number,guest,geometry,entry.executable,
-                dpi.toString(), launchMode, fps.toString())
+                dpi.toString(), launchMode, fps.toString(),
+                if (mobileSites) android.os.Build.VERSION.RELEASE.substringBefore('.').toIntOrNull()?.toString() ?: "10" else "")
             process=p
             if (closed) { p.outputStream.close(); return@coroutineScope }
             launch {

@@ -37,6 +37,18 @@ class DesktopEntryTest {
         assertEquals(2, scrollSteps(180f, 3f, 24))
     }
 
+    @Test fun firefoxFitsItsToolbarAtNativeResolution() {
+        for (name in listOf("firefox", "/usr/bin/firefox-esr")) {
+            for (width in listOf(720,1080,1272,1440)) {
+                val size = desktopSize(width,2456,3.175f,executable=name)
+                assertEquals("${width}x2456",size.geometry)
+                assertTrue(width * 96 / size.dpi in 500..600)
+                assertTrue(width * 96 / desktopSize(width,2456,3.175f,150,name).dpi >= 500)
+            }
+        }
+        assertEquals(192, desktopSize(2560,1600,2f,executable="firefox").dpi)
+    }
+
     @Test fun usesNativeViewportAndScalesControls() {
         val portrait = desktopSize(1272,2456,3.175f)
         assertEquals("1272x2456",portrait.geometry)

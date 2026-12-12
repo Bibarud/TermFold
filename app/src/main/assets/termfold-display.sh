@@ -69,12 +69,25 @@ cat <&3 >/dev/null &
 watcher=$!
 # Scope the explicit, one-launch Firefox workaround to the browser process.
 client_env=()
-if [ "${6:-}" = firefox ]; then
-  case "${bin##*/}" in
-    firefox|firefox-esr) client_env=(env MOZ_DISABLE_CONTENT_SANDBOX=1) ;;
-    *) exit 1 ;;
-  esac
-fi
+case "${bin##*/}" in
+  firefox|firefox-esr)
+    # Use a single CSS scale instead of multiplying GTK and Firefox DPI.
+    # Default preferences apply to this process only. Keep the user's profile intact.
+    prefs="pref(\"layout.css.devPixelsPerPx\",\"$GDK_DPI_SCALE\");"
+    if [[ ${8:-} =~ ^[0-9]+$ ]]; then
+      major=$(awk -F'[=.]' '/^Version=/{print $2; exit}' "/usr/lib/${bin##*/}/application.ini" 2>/dev/null || true)
+      if ! [[ $major =~ ^[0-9]+$ ]]; then
+        major=$(dpkg-query -W -f='${Version}' "${bin##*/}" 2>/dev/null | sed -E 's/^([0-9]+:)?([0-9]+).*/\2/')
+      fi
+      if [[ $major =~ ^[0-9]+$ ]]; then
+        ua="Mozilla/5.0 (Android $8; Mobile; rv:$major.0) Gecko/$major.0 Firefox/$major.0"
+        prefs+="pref(\"general.useragent.override\",\"$ua\");"
+      fi
+    fi
+    client_env=(env GDK_SCALE=1 GDK_DPI_SCALE=1 "MOZ_DEFAULT_PREFS=$prefs")
+    if [ "${6:-}" = firefox ]; then client_env+=(MOZ_DISABLE_CONTENT_SANDBOX=1); fi
+    ;;
+esac
 dbus-run-session -- "${client_env[@]}" "$bin" "${args[@]}" </dev/null &
 client=$!
 result=0
