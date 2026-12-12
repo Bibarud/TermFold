@@ -163,28 +163,34 @@ private fun AppTile(title: String, bin: String, meta: Launcher?, enabled: Boolea
     onOptions: (() -> Unit)? = null, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().combinedClickable(enabled=enabled,onLongClick=onOptions,onClick=onClick)
         .padding(vertical=12.dp,horizontal=4.dp), horizontalAlignment=Alignment.CenterHorizontally) {
-        val icon = meta?.bitmap
-        if (icon != null) Image(icon.asImageBitmap(),null,Modifier.size(52.dp))
-        else {
-            val symbol = when (bin) {
-                "xclock" -> TermFoldIcons.History
-                "mousepad" -> TermFoldIcons.Pencil
-                "galculator" -> TermFoldIcons.Grid
-                "gimp" -> TermFoldIcons.Image
-                "htop" -> TermFoldIcons.Console
-                "nvim" -> TermFoldIcons.Terminal
-                "nano" -> TermFoldIcons.FileText
-                "mc" -> TermFoldIcons.Folder
-                else -> null
-            }
-            Box(Modifier.size(52.dp).background(Palette.Field), contentAlignment=Alignment.Center) {
-                if (symbol != null) Icon(symbol,null,Modifier.size(29.dp),tint=Palette.Accent)
-                else Text(title.take(2).uppercase(),color=Palette.Accent,style=MaterialTheme.typography.titleLarge)
-            }
-        }
+        LauncherIcon(title, bin, meta, 52.dp)
         Spacer(Modifier.height(9.dp))
         Text(title, color=Palette.Text, textAlign=TextAlign.Center, maxLines=2, overflow=TextOverflow.Ellipsis,
             style=MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun LauncherIcon(title: String, bin: String, meta: Launcher?, size: androidx.compose.ui.unit.Dp,
+    description: String? = null) {
+    val icon = meta?.bitmap
+    if (icon != null) Image(icon.asImageBitmap(),description,Modifier.size(size))
+    else {
+        val symbol = when (bin) {
+            "xclock" -> TermFoldIcons.History
+            "mousepad" -> TermFoldIcons.Pencil
+            "galculator" -> TermFoldIcons.Grid
+            "gimp" -> TermFoldIcons.Image
+            "htop" -> TermFoldIcons.Console
+            "nvim" -> TermFoldIcons.Terminal
+            "nano" -> TermFoldIcons.FileText
+            "mc" -> TermFoldIcons.Folder
+            else -> null
+        }
+        Box(Modifier.size(size).background(Palette.Field), contentAlignment=Alignment.Center) {
+            if (symbol != null) Icon(symbol,description,Modifier.size(size * .56f),tint=Palette.Accent)
+            else Text(title.take(2).uppercase(),color=Palette.Accent,style=MaterialTheme.typography.titleLarge)
+        }
     }
 }
 

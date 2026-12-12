@@ -1,8 +1,13 @@
 package com.termfold.app.linux
 
 import android.graphics.*
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import android.net.LocalSocket
@@ -93,38 +98,47 @@ class LinuxActivity : ComponentActivity() {
                                 sizing=false
                             }) { Text("Save") } },dismissButton={ TextButton({ sizing=false }) { Text("Cancel") } })
                     }
-                    var status by remember { mutableStateOf("Starting "+entry.name+"…") }
-                    Column(Modifier.fillMaxSize().background(Palette.Bg)
-                        .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
-                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                            val icon = resolved.bitmap
-                            val iconModifier = Modifier.padding(start = 12.dp).size(28.dp)
-                            if (icon != null) {
-                                Image(icon.asImageBitmap(), entry.name, iconModifier)
-                            } else {
-                                Icon(TermFoldIcons.Grid, entry.name, iconModifier, tint = Palette.Text)
+                    // null means the desktop has not yet drawn application content.
+                    var status by remember { mutableStateOf<String?>(null) }
+                    Box(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().background(Palette.Bg)
+                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+                            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                Spacer(Modifier.width(12.dp))
+                                LauncherIcon(entry.name, app.bin, resolved, 28.dp, entry.name)
+                                Spacer(Modifier.weight(1f))
+                                IconButton({ sizing=true }) { Icon(TermFoldIcons.Sliders,"Display size",tint=Palette.Text) }
+                                IconButton({
+                                    pointer=!pointer
+                                    display?.showPointer(pointer)
+                                }) {
+                                    Icon(TermFoldIcons.Pointer,if (pointer) "Hide pointer" else "Show pointer",
+                                        tint=if (pointer) Palette.Accent else Palette.TextDim)
+                                }
+                                IconButton({ display?.toggleKeyboard() }) { Icon(TermFoldIcons.Keyboard, "Keyboard", tint = Palette.Text) }
+                                IconButton({ finish() }) { Icon(TermFoldIcons.Close, "Close", tint = Palette.Text) }
                             }
-                            Spacer(Modifier.weight(1f))
-                            IconButton({ sizing=true }) { Icon(TermFoldIcons.Sliders,"Display size",tint=Palette.Text) }
-                            IconButton({
-                                pointer=!pointer
-                                display?.showPointer(pointer)
-                            }) {
-                                Icon(TermFoldIcons.Pointer,if (pointer) "Hide pointer" else "Show pointer",
-                                    tint=if (pointer) Palette.Accent else Palette.TextDim)
+                            Box(Modifier.fillMaxSize()) {
+                                val density = LocalDensity.current
+                                val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                val overlap = (WindowInsets.ime.getBottom(density) - safe.getBottom(density)).coerceAtLeast(0)
+                                AndroidView(factory={ Desktop(this@LinuxActivity,entry,electron==true,scalePercent,pointer) { status=it }.also { display=it } },
+                                    modifier=Modifier.fillMaxSize(),
+                                    update = { it.keyboardOverlap(overlap) })
+                                if (!status.isNullOrEmpty()) Text(status.orEmpty(),Modifier.background(Palette.Bg)
+                                    .verticalScroll(rememberScrollState()).padding(12.dp),color=Palette.TextDim)
                             }
-                            IconButton({ display?.toggleKeyboard() }) { Icon(TermFoldIcons.Keyboard, "Keyboard", tint = Palette.Text) }
-                            IconButton({ finish() }) { Icon(TermFoldIcons.Close, "Close", tint = Palette.Text) }
                         }
-                        Box(Modifier.fillMaxSize()) {
-                            val density = LocalDensity.current
-                            val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                            val overlap = (WindowInsets.ime.getBottom(density) - safe.getBottom(density)).coerceAtLeast(0)
-                            AndroidView(factory={ Desktop(this@LinuxActivity,entry,electron==true,scalePercent,pointer) { status=it }.also { display=it } },
-                                modifier=Modifier.fillMaxSize(),
-                                update = { it.keyboardOverlap(overlap) })
-                            if (status.isNotEmpty()) Text(status,Modifier.background(Palette.Bg)
-                                .verticalScroll(rememberScrollState()).padding(12.dp),color=Palette.TextDim)
+                        AnimatedVisibility(visible = status == null, enter = EnterTransition.None,
+                            exit = fadeOut(tween(150))) {
+                            Box(Modifier.fillMaxSize().background(Palette.Bg)
+                                .pointerInput(Unit) { detectTapGestures { } },
+                                contentAlignment = Alignment.Center) {
+                                LauncherIcon(entry.name, app.bin, resolved, 76.dp, entry.name)
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    modifier = Modifier.offset(y = 62.dp).width(64.dp).height(2.dp),
+                                    color = Palette.Accent, trackColor = Palette.Field)
+                            }
                         }
                     }
                 }
@@ -268,8 +282,9 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
                 }
                 post {
                     invalidate()
-                    status("")
                     requestFocus()
+                    // A deliberately blank window must still be reachable.
+                    if (starting && !closed) postDelayed(reveal, 25000)
                 }
                 // X clients can map their first window before the first incremental request.
                 // Repaint during startup even if the user has not touched the screen yet.
@@ -286,6 +301,11 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
                 fb.pump { present() }
             } catch (e: Exception) {
                 if (!closed) {
+                    // The launcher records a successful client exit before tearing down X.
+                    if (File(dir, "client-closed").isFile) {
+                        post { host.finish() }
+                        return@launch
+                    }
                     delay(150)
                     val detail = log.get().trim().ifEmpty { e.message ?: "Display closed" }
                     post { status("App ended.\n" + detail) }
@@ -303,6 +323,7 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
     fun close() {
         closed=true
         post {
+            removeCallbacks(reveal)
             removeCallbacks(hold)
             removeCallbacks(checkKeyboard)
             removeCallbacks(coast)
@@ -358,6 +379,17 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
         }
     }
 
+    @Volatile private var starting = true
+    private val reveal = object : Runnable {
+        override fun run() {
+            if (!closed && starting) {
+                starting = false
+                removeCallbacks(this)
+                status("")
+            }
+        }
+    }
+
     // Present on the reader thread without involving Compose or the UI thread.
     private fun present() {
         val image = frame ?: return
@@ -375,6 +407,7 @@ private class Desktop(val host: LinuxActivity, val entry: DesktopEntry, val elec
             } finally {
                 screen.holder.unlockCanvasAndPost(canvas)
             }
+            if (starting && image.hasContent()) post(reveal)
         }
     }
 

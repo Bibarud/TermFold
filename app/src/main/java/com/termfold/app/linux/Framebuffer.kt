@@ -57,6 +57,21 @@ internal class Framebuffer(private val fd: FileDescriptor, output: OutputStream)
         }
         canvas.restore()
     }
+    // The server connects before a client maps its window. Ignore the flat root
+    // background and the small GL probe. This scan stops after the first paint.
+    fun hasContent(): Boolean = synchronized(bands) {
+        val row = IntArray(width)
+        val baseline = bands.first().getPixel(width / 2, 0)
+        val step = (width / 96).coerceAtLeast(1)
+        for (y in height / 16 until height step (height / 64).coerceAtLeast(1)) {
+            bands[y / bandHeight].getPixels(row, 0, width, 0, y % bandHeight, width, 1)
+            for (x in width / 16 until width - width / 16 step step) {
+                if (row[x] != baseline) return@synchronized true
+            }
+        }
+        false
+    }
+
     private fun bytes(n: Int): ByteArray {
         require(n in 0..1048576)
         val data = ByteArray(n)

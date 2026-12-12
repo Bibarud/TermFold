@@ -69,4 +69,9 @@ cat <&3 >/dev/null &
 watcher=$!
 dbus-run-session -- "$bin" "${args[@]}" </dev/null &
 client=$!
-wait -n "$client" "$server" "$watcher"
+result=0
+wait -n -p finished "$client" "$server" "$watcher" || result=$?
+if [ "${finished:-}" = "$client" ] && [ "$result" = 0 ]; then
+  : > "$dir/client-closed"
+fi
+exit "$result"
