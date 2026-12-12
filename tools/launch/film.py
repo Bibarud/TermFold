@@ -154,7 +154,7 @@ def render(t):
         rings(t,970,520,790+160*ease(u/3),.30)
         logo(u,525,480,101)
         title('TermFold',725,471,203,white,620,opacity=ease((u-.13)/.8))
-        title('Debian on Android',960,702,66,gold,440,True,ease((u-.58)/.7))
+        title('Linux apps and shells on Android. No root.',960,702,64,gold,460,True,ease((u-.58)/.7))
         if t>29.45: out=cv.convertScaleAbs(out,alpha=(30-t)/.55)
     return out
 
@@ -165,7 +165,8 @@ if '--poster' in sys.argv:
     screen(orbit.at(4.8),988,587,402,13,0,4)
     logo(1,188,288,69)
     title('TermFold',90,494,130,white,625)
-    title('Debian on Android',96,632,58,gold,460)
+    title('Linux apps and shells',96,626,54,gold,500)
+    title('on Android. No root.',96,694,54,gold,500)
     cv.imwrite('docs/media/poster.png',out)
     cv.imwrite('docs/media/social-preview.png',cv.resize(out[36:1044],(1200,630),interpolation=cv.INTER_AREA))
 elif '--proof' in sys.argv:

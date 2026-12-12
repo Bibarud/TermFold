@@ -2,7 +2,9 @@
 
 # TermFold
 
-A tiled Debian workspace for Android phones and tablets. Run a shell, review an agent’s changes and preview a local site in the same project.
+**Run Linux desktop apps and shells on Android. No root required.**
+
+Launch graphical apps from your home screen, tile terminals side by side and work with coding agents on your phone or tablet.
 
 [Download the latest release](https://github.com/Bibarud/TermFold/releases/latest) · [Website](https://bibarud.github.io/TermFold/) · [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Bibarud/TermFold)
 
@@ -26,6 +28,8 @@ The film shows a real phone installing Orbit, a small X11 graphics demo built fo
 3. Check the copies in the new app. Hidden files such as `.git` and `.env`, Linux permissions, packages, sessions and sign-ins are **not** transferred by the folder picker. Back up your originals independently. For Git projects, push your work and clone it again to retain history.
 
 ## Linux apps
+
+TermFold bundles Debian 13 with PRoot. Use the built-in store for Debian packages or import compatible Linux apps for your device’s architecture.
 
 Choose **Apps → + Install → File** to pick a local `.deb` or type 2 `.AppImage` from Android storage. Choose **URL** for a direct HTTPS download (up to 2 GB). Review the executable or launcher name, turn off **Graphical app** for terminal tools, then tap **Install**. Import only trusted files. Packages can run installation scripts and apps share access to your Debian files.
 
