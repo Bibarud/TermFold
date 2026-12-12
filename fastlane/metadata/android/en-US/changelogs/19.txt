@@ -1,0 +1,7 @@
+• Tile up to four shells on tablets or two on phones.
+• Pick an app-wide theme, including pitch-black AMOLED.
+• Replay the first-launch tour from Settings.
+• Review ACP tool output and handle approvals in order.
+• Get smaller browser snapshots and more precise control targeting.
+• Choose a Debian mirror and enable Arabic terminal rendering.
+• Try experimental ARMv7 support.
