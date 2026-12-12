@@ -92,11 +92,14 @@ object ShellSessions {
      * In both cases an interactive shell is started at the end, so the session is never just over.
      */
     private fun bootstrapScript(command: String): String {
+        // A pipeline, assignment or compound command must be parsed by Bash. Only
+        // check a bare executable name up front (e.g. a missing agent preset).
+        val simple = command.matches(Regex("[a-zA-Z0-9_./+-]+"))
         val quoted = command.replace("'", "'\\''")
         return """
             __tf_cmd='$quoted'
             __tf_bin=${'$'}{__tf_cmd%% *}
-            if ! command -v "${'$'}__tf_bin" >/dev/null 2>&1; then
+            if $simple && ! command -v "${'$'}__tf_bin" >/dev/null 2>&1; then
               printf '\n\033[33m%s is not installed in this Debian environment.\033[0m\n' "${'$'}__tf_bin"
               printf 'Install it with:  apt update && apt install -y <package>\n\n'
             else

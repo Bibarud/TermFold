@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -48,10 +46,9 @@ fun AgentIconImage(
     name: String,
     size: Dp,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 12.dp,
 ) {
     if (iconUrl.isBlank()) {
-        MonogramTile(name = name, size = size, cornerRadius = cornerRadius, modifier = modifier)
+        MonogramTile(name = name, size = size, modifier = modifier)
         return
     }
     // Registry icons are monochrome SVGs drawn in black and meant to be tinted by the client, so
@@ -59,7 +56,6 @@ fun AgentIconImage(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(cornerRadius))
             .background(Palette.Field),
         contentAlignment = Alignment.Center,
     ) {
@@ -92,13 +88,11 @@ private fun Monogram(name: String) {
 fun MonogramTile(
     name: String,
     size: Dp,
-    cornerRadius: Dp = 12.dp,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(cornerRadius))
             .background(Palette.AccentSoft),
         contentAlignment = Alignment.Center,
     ) {

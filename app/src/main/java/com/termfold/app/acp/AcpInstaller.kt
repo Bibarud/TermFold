@@ -469,6 +469,7 @@ object AcpInstaller {
 
         onProgress("Installing Node.js (one-time)")
         val arch = when {
+            android.os.Build.SUPPORTED_ABIS.firstOrNull() == "armeabi-v7a" -> "armv7l"
             android.os.Build.SUPPORTED_ABIS.firstOrNull()?.contains("x86") == true -> "x64"
             else -> "arm64"
         }

@@ -1,5 +1,6 @@
 package com.termfold.app.ui.screens
 
+import androidx.compose.ui.graphics.RectangleShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -57,7 +58,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -304,7 +304,7 @@ fun FileManagerScreen(wide: Boolean, modifier: Modifier = Modifier, startGuestPa
             expanded = menuFor == item.file,
             onDismissRequest = { menuFor = null },
             containerColor = Palette.Card,
-            shape = RoundedCornerShape(14.dp),
+            shape = RectangleShape,
         ) {
             val f = item.file
             fun act(block: () -> Unit) { menuFor = null; block() }
@@ -481,7 +481,6 @@ fun FileManagerScreen(wide: Boolean, modifier: Modifier = Modifier, startGuestPa
                 if (status != null) shown = status
                 Row(
                     Modifier
-                        .clip(RoundedCornerShape(12.dp))
                         .background(Palette.CardPressed)
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -655,7 +654,6 @@ private fun Header(
             Box(Modifier.weight(1f)) {
                 Row(
                     Modifier
-                        .clip(RoundedCornerShape(10.dp))
                         .clickable(enabled = !wide) { placesMenu = true }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -689,7 +687,6 @@ private fun Header(
                             maxLines = 1,
                             modifier = Modifier
                                 .padding(start = 10.dp)
-                                .clip(RoundedCornerShape(6.dp))
                                 .background(Palette.Card)
                                 .padding(horizontal = 7.dp, vertical = 3.dp),
                         )
@@ -699,7 +696,7 @@ private fun Header(
                     expanded = placesMenu,
                     onDismissRequest = { placesMenu = false },
                     containerColor = Palette.Card,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RectangleShape,
                 ) {
                     MenuEntry(TermFoldIcons.Home, stringResource(R.string.fm_home)) { placesMenu = false; onGo(HOME) }
                     projects.forEach { name ->
@@ -721,7 +718,7 @@ private fun Header(
                     expanded = uploadMenu,
                     onDismissRequest = { uploadMenu = false },
                     containerColor = Palette.Card,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RectangleShape,
                 ) {
                     MenuEntry(TermFoldIcons.FileText, stringResource(R.string.fm_upload_files)) { uploadMenu = false; onUploadFiles() }
                     MenuEntry(TermFoldIcons.FolderImport, stringResource(R.string.fm_upload_folder)) { uploadMenu = false; onUploadFolder() }
@@ -733,7 +730,7 @@ private fun Header(
                     expanded = newMenu,
                     onDismissRequest = { newMenu = false },
                     containerColor = Palette.Card,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RectangleShape,
                 ) {
                     MenuEntry(TermFoldIcons.FilePlus, stringResource(R.string.files_new_file)) { newMenu = false; onNewFile() }
                     MenuEntry(TermFoldIcons.FolderPlus, stringResource(R.string.files_new_folder)) { newMenu = false; onNewFolder() }
@@ -745,7 +742,7 @@ private fun Header(
                     expanded = viewMenu,
                     onDismissRequest = { viewMenu = false },
                     containerColor = Palette.Card,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RectangleShape,
                 ) {
                     MenuLabel(stringResource(R.string.fm_sort))
                     CheckEntry(stringResource(R.string.fm_sort_name), sort == SortBy.NAME) { onSort(SortBy.NAME) }
@@ -791,7 +788,6 @@ private fun Header(
                 Modifier
                     .fillMaxWidth()
                     .padding(start = edge, end = edge, top = 6.dp, bottom = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
                     .background(Palette.Card)
                     .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -811,7 +807,6 @@ private fun Header(
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
                     color = if (readOnly) Palette.TextFaint else Palette.Accent,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = !readOnly, onClick = onPaste)
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                 )
@@ -847,7 +842,6 @@ private fun SelectionBar(
             .background(Palette.Bg)
             .padding(top = if (wide) 18.dp else 8.dp, start = edge - 10.dp, end = edge - 8.dp)
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
             .background(Palette.Card)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -881,7 +875,7 @@ private fun SelectionBar(
                     expanded = more,
                     onDismissRequest = { more = false },
                     containerColor = Palette.Card,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RectangleShape,
                 ) {
                     MenuEntry(TermFoldIcons.Check, stringResource(R.string.fm_select_all)) { more = false; onSelectAll() }
                     MenuEntry(TermFoldIcons.FolderExport, stringResource(R.string.fm_export)) { more = false; onExport() }
@@ -949,7 +943,6 @@ private fun SearchBox(query: String, onQuery: (String) -> Unit, autoFocus: Boole
     Row(
         modifier
             .height(40.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(Palette.Field)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -994,7 +987,6 @@ private fun Breadcrumbs(cwd: String, onGo: (String) -> Unit, modifier: Modifier 
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 12.sp),
                 color = if (last) Palette.TextDim else Palette.TextFaint,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
                     .clickable(enabled = !last) { onGo(target) }
                     .padding(horizontal = 5.dp, vertical = 4.dp),
             )
@@ -1065,7 +1057,6 @@ private fun PlaceRow(icon: ImageVector, label: String, active: Boolean, onClick:
         Modifier
             .fillMaxWidth()
             .padding(vertical = 1.dp)
-            .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1204,7 +1195,6 @@ private fun ItemRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
                 .background(bg)
                 .combinedClickable(onClick = { actions.onOpen(item) }, onLongClick = { actions.onLongPress(item) })
                 .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
@@ -1270,13 +1260,12 @@ private fun Tile(item: Item, actions: ItemActions, modifier: Modifier = Modifier
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
                 .background(bg)
                 .combinedClickable(onClick = { actions.onOpen(item) }, onLongClick = { actions.onLongPress(item) })
                 .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1.25f).clip(RoundedCornerShape(10.dp)).background(Palette.Bg), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.25f).background(Palette.Bg), contentAlignment = Alignment.Center) {
                 if (FileActions.isImage(item.file)) {
                     ImageThumb(item, Modifier.fillMaxSize())
                 } else if (actions.iconsReady) {
@@ -1339,7 +1328,7 @@ private fun SelectMark(selected: Boolean) {
 @Composable
 private fun Thumb(item: Item, iconsReady: Boolean, size: Int) {
     Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape(8.dp)),
+        Modifier.size(size.dp).clip(RectangleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (FileActions.isImage(item.file)) {
@@ -1374,7 +1363,7 @@ private fun Empty(icon: ImageVector, title: String, hint: String) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Card), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).background(Palette.Card), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Palette.TextFaint, modifier = Modifier.size(24.dp))
         }
         Spacer(Modifier.height(16.dp))

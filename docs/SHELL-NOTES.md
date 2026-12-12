@@ -3,7 +3,15 @@
 Reference notes from building the in-app Linux environment (Ubuntu up to v2.1, Debian from v2.2). Kept in-tree so the next session does
 not have to rediscover any of it.
 
-## The shape that works
+## Current Debian runtime
+
+The APK includes Debian 13 for arm64, amd64 and experimental armhf. A first launch unpacks the base filesystem. The first shell then installs the developer toolchain. Run `termfold-setup` to retry an interrupted setup. Use **Settings → Linux environment** to select a Debian mirror.
+
+Sessions start in their guest project directory with a matching `PWD`, the `C.UTF-8` locale and a private runtime directory under `/run/user/0`. The resolver keeps applicable Android DNS servers, including IPv6. A refused hard link falls back to an independent copy. Avoid workflows that depend on shared inodes.
+
+For a smoke test in the guest, run `pwd`, `locale charmap`, `getent hosts deb.debian.org`, `apt-get update`, then `apt-get install hello && hello`. On a clean install also check the first-shell toolchain setup. A successful base package installation alone does not verify that step.
+
+## Historical Ubuntu investigation
 
 ```
 TerminalView / TerminalSession   (com.termux.termux-app 0.118.3, from JitPack)

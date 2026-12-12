@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -27,10 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
@@ -122,9 +119,9 @@ fun TerminalHighlights(view: TerminalView?, matches: List<TermMatch>, current: I
             if (visibleRow < 0 || visibleRow >= rows) return@forEachIndexed
             val topLeft = Offset(m.col * fontWidth, visibleRow * lineHeight)
             val size = Size(m.length * fontWidth, lineHeight)
-            drawRoundRect(if (index == current) strong else soft, topLeft, size, CornerRadius(3f, 3f))
+            drawRect(if (index == current) strong else soft, topLeft, size)
             if (index == current) {
-                drawRoundRect(Palette.Accent, topLeft, size, CornerRadius(3f, 3f), style = Stroke(width = 2f))
+                drawRect(Palette.Accent, topLeft, size, style = Stroke(width = 2f))
             }
         }
     }
@@ -149,7 +146,6 @@ fun TerminalFindBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(Palette.Card)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -205,7 +201,6 @@ private fun FindAction(icon: ImageVector, label: String, enabled: Boolean, onCli
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

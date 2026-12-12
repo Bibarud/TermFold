@@ -51,7 +51,7 @@ h1 {
 .small a { color: inherit; }
 
 figure { margin: 0; }
-figure img { border: 1px solid var(--rule); border-radius: 3px; }
+figure img, figure video { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
 figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }
 .hero-shot { margin: 40px 0 8px; }
 

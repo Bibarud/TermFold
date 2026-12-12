@@ -131,6 +131,8 @@ data class AcpPendingPermission(
     val requestId: Any,
     val toolCallId: String?,
     val options: List<AcpPermissionOption>,
+    val title: String = "",
+    val detail: String = "",
 )
 
 enum class AcpPhase { CONNECTING, INSTALLING, READY, AUTH_REQUIRED, ERROR, CLOSED }
@@ -141,7 +143,7 @@ data class AcpUiState(
     val items: List<AcpItem> = emptyList(),
     /** True while a prompt is being worked on — drives the thinking indicators. */
     val agentBusy: Boolean = false,
-    val pendingPermission: AcpPendingPermission? = null,
+    val permissions: List<AcpPendingPermission> = emptyList(),
     val authMethods: List<String> = emptyList(),
     val errorDetail: String = "",
     /** What the agent said it accepts in prompts; unsupported content is sent as file links. */
@@ -157,7 +159,11 @@ data class AcpUiState(
     val restoring: Boolean = false,
     /** Messages written while the agent was working, sent in order as each turn ends. */
     val queued: List<AcpQueuedPrompt> = emptyList(),
-)
+) {
+    val pendingPermission get() = permissions.firstOrNull()
+    val canSwitch get() = phase == AcpPhase.READY && !agentBusy && !restoring &&
+        permissions.isEmpty() && queued.isEmpty()
+}
 
 /** A message waiting for the current turn to end (or to be sent now, stopping it). */
 data class AcpQueuedPrompt(
@@ -222,20 +228,31 @@ class AcpClient(
      * conversation. After an error or a refused sign-in it starts a fresh attempt, which is how
      * "log in from a Shell, then reopen this session" works.
      */
+    private val generation = AtomicLong()
+
+    @Synchronized
     fun start() {
         val retryable = _state.value.phase in setOf(AcpPhase.ERROR, AcpPhase.AUTH_REQUIRED, AcpPhase.CLOSED)
         if (running.get() && !retryable) return
+        val attempt = generation.incrementAndGet()
         running.set(true)
+        writer = null
+        stoppedByUser = false
+        steerId = null
+        currentTurn = null
+        turnInFlight = false
+        synchronized(stderrTail) { stderrTail.clear() }
         closedByUser = false
         runCatching { process?.destroy() }
         process = null
         agentSessionId = null
         failPending("Agent restarted")
-        _state.update { it.copy(phase = AcpPhase.CONNECTING, errorDetail = "", pendingPermission = null) }
+        _state.update { it.copy(phase = AcpPhase.CONNECTING, errorDetail = "", permissions = emptyList(), agentBusy = false, restoring = false, commands = emptyList(), settings = emptyList()) }
         scope.launch {
             try {
-                begin()
+                begin(attempt)
             } catch (failure: Throwable) {
+                if (attempt != generation.get()) return@launch
                 Log.e(TAG, "ACP startup failed", failure)
                 _state.update {
                     it.copy(
@@ -248,6 +265,7 @@ class AcpClient(
     }
 
     /** Kills the agent and starts it again, keeping the visible conversation. */
+    @Synchronized
     fun restart() {
         _state.update { it.copy(phase = AcpPhase.CLOSED, agentBusy = false, queued = emptyList()) }
         start()
@@ -269,16 +287,17 @@ class AcpClient(
         }
     }
 
-    private suspend fun begin() {
+    private suspend fun begin(attempt: Long) {
         _state.update { it.copy(phase = AcpPhase.INSTALLING, statusText = "Preparing ${agent.name}") }
         // The installer decides how to launch: a native binary, Node's npx, or Bun's runner for
         // npx packages — whichever survives this particular guest.
         val launch = withContext(Dispatchers.IO) {
             AcpInstaller.ensureInstalled(context, agent) { step ->
-                _state.update { it.copy(statusText = step) }
+                if (attempt == generation.get()) _state.update { it.copy(statusText = step) }
             }
         }
 
+        if (attempt != generation.get()) return
         _state.update { it.copy(statusText = "Starting ${agent.name}") }
         val guestArgv = listOf(launch.command) + launch.args
         val command = ProotCommand.build(
@@ -294,8 +313,14 @@ class AcpClient(
             environment().putAll(ProotCommand.hostEnvironment(context))
             redirectErrorStream(false)
         }.start()
-        this.process = process
-        writer = process.outputStream.bufferedWriter()
+        synchronized(this) {
+            if (attempt != generation.get()) {
+                process.destroy()
+                return
+            }
+            this.process = process
+            writer = process.outputStream.bufferedWriter()
+        }
 
         // stderr carries agent diagnostics; stdout must stay pure JSON-RPC.
         // Both readers swallow IOExceptions: when the process exits Android closes its pipes
@@ -306,7 +331,7 @@ class AcpClient(
                 process.errorStream.bufferedReader().use { reader ->
                     while (true) {
                         val line = reader.readLine() ?: break
-                        Log.i("AcpAgent", line.take(500))
+                        if (this.process !== process) break
                         synchronized(stderrTail) {
                             stderrTail.addLast(line.take(400))
                             while (stderrTail.size > 40) stderrTail.removeFirst()
@@ -320,6 +345,7 @@ class AcpClient(
         Thread {
             runCatching {
                 reader.forEachLine { line ->
+                    if (this.process !== process) return@forEachLine
                     runCatching { handleLine(line) }
                         .onFailure { Log.w(TAG, "Bad message", it) }
                 }
@@ -328,10 +354,13 @@ class AcpClient(
             if (this.process !== process) return@Thread
             // The stream ending means the agent process is gone, and nothing will answer the
             // requests still waiting.
+            writer = null
+            _state.update { it.copy(permissions = emptyList(), agentBusy = false) }
             failPending("Agent process exited")
             // What the agent said on its way out is usually the actual reason.
             val said = recentStderr()
-            val code = runCatching { process.waitFor(); process.exitValue() }.getOrNull()
+            val code = runCatching { process.exitValue() }.getOrNull()
+            if (this.process !== process) return@Thread
             _state.update {
                 if (!closedByUser && it.phase != AcpPhase.ERROR && it.phase != AcpPhase.AUTH_REQUIRED) {
                     it.copy(
@@ -360,7 +389,13 @@ class AcpClient(
                 ),
             timeoutMs = 300_000,
         )
-        val result = initResponse.optJSONObject("result")
+        if (attempt != generation.get()) return
+        initResponse.optJSONObject("error")?.let { error ->
+            reportSessionFailure(error.text("message").ifBlank { "Initialization failed" }, true)
+            return
+        }
+        val result = initResponse.optJSONObject("result") ?: error("Invalid initialize response")
+        check(result.optInt("protocolVersion", 1) == 1) { "Unsupported ACP version" }
         val authMethods = result
             ?.optJSONArray("authMethods")
             ?.let { methods -> List(methods.length()) { methods.getJSONObject(it).optString("name") } }
@@ -369,8 +404,8 @@ class AcpClient(
         val prompt = capabilities?.optJSONObject("promptCapabilities")
         val sessionCaps = capabilities?.optJSONObject("sessionCapabilities")
         canLoad = capabilities?.optBoolean("loadSession") == true
-        canResume = sessionCaps?.has("resume") == true
-        canList = sessionCaps?.has("list") == true
+        canResume = sessionCaps?.optJSONObject("resume") != null
+        canList = sessionCaps?.optJSONObject("list") != null
         _state.update {
             it.copy(
                 authMethods = authMethods,
@@ -384,7 +419,7 @@ class AcpClient(
         // continues the same agent session rather than starting an empty one.
         val remembered = rememberedSessionId()
         if (remembered != null && (canLoad || canResume) && reopen(remembered, replay = true)) return
-        openSession()
+        if (attempt == generation.get()) openSession()
     }
 
     @Volatile private var canLoad = false
@@ -422,6 +457,7 @@ class AcpClient(
             for (i in 0 until list.length()) {
                 val entry = list.optJSONObject(i) ?: continue
                 val id = entry.text("sessionId")
+                if (entry.text("cwd").ifBlank { workspaceGuestDir }.trimEnd('/') != workspaceGuestDir.trimEnd('/')) continue
                 if (id.isNotBlank()) found += AcpPastSession(id, entry.text("title"), entry.text("updatedAt"))
             }
             cursor = result.text("nextCursor").ifBlank { null } ?: break
@@ -438,47 +474,16 @@ class AcpClient(
 
     private fun deletedIds(): Set<String> = deletedPrefs.getStringSet(deletedKey(), emptySet()).orEmpty()
 
-    /**
-     * Deletes an earlier session: it leaves this list for good, and its saved conversation is
-     * removed. ACP has no standard delete, so the agent is asked (some support it) and the
-     * transcript files the known agents keep in the guest are removed, matched by the full
-     * session id. The session in use cannot be deleted.
-     */
-    suspend fun deletePastSession(sessionId: String): Boolean = withContext(Dispatchers.IO) {
-        if (sessionId.isBlank() || sessionId == agentSessionId) return@withContext false
-        deletedPrefs.edit().putStringSet(deletedKey(), deletedIds() + sessionId).apply()
-        runCatching { request("session/delete", JSONObject().put("sessionId", sessionId), timeoutMs = 5_000) }
-        // Only ids long enough to be unique (UUIDs and the like) are matched against file names.
-        if (sessionId.length >= 12) {
-            val home = java.io.File(com.termfold.app.shell.ShellPaths.rootfsDir(context), "root")
-            sessionStores.forEach { store -> removeMatching(java.io.File(home, store), sessionId) }
-        }
-        true
-    }
-
-    private fun removeMatching(root: java.io.File, id: String) {
-        if (!root.isDirectory) return
-        var seen = 0
-        val stack = ArrayDeque<Pair<java.io.File, Int>>()
-        stack.add(root to 0)
-        while (stack.isNotEmpty() && seen < 50_000) {
-            val (dir, depth) = stack.removeLast()
-            val kids = dir.listFiles() ?: continue
-            for (f in kids) {
-                seen++
-                val link = java.nio.file.Files.isSymbolicLink(f.toPath())
-                if (f.name.contains(id)) {
-                    if (f.isDirectory && !link) f.deleteRecursively() else f.delete()
-                } else if (f.isDirectory && !link && depth < 7) {
-                    stack.add(f to depth + 1)
-                }
-            }
+    // Agent identifiers are opaque. Never infer transcript files from their names.
+    suspend fun hidePastSession(sessionId: String) = withContext(Dispatchers.IO) {
+        if (sessionId.isNotBlank() && sessionId != agentSessionId) {
+            deletedPrefs.edit().putStringSet(deletedKey(), deletedIds() + sessionId).apply()
         }
     }
 
     /** Reopens an earlier session chosen by the user, replacing the current conversation. */
     fun openPastSession(sessionId: String) {
-        if (sessionId == agentSessionId) return
+        if (sessionId == agentSessionId || !claimSwitch()) return
         scope.launch {
             if (!reopen(sessionId, replay = true)) {
                 appendSystemError("That session could not be reopened.")
@@ -487,11 +492,27 @@ class AcpClient(
     }
 
     /** Leaves the current conversation and starts an empty one with the same agent. */
+    @Synchronized
+    private fun claimSwitch(): Boolean {
+        if (turnInFlight || !_state.value.canSwitch) return false
+        _state.update { it.copy(restoring = true) }
+        return true
+    }
+
     fun startNewSession() {
+        if (!claimSwitch()) return
         scope.launch {
+            val previous = _state.value
+            val previousId = agentSessionId
             agentSessionId = null
-            _state.update { it.copy(items = emptyList(), agentBusy = false, pendingPermission = null, queued = emptyList()) }
+            _state.update { it.copy(items = emptyList(), commands = emptyList(), settings = emptyList()) }
             openSession()
+            if (agentSessionId == null && !closedByUser) {
+                val message = _state.value.errorDetail
+                agentSessionId = previousId
+                _state.value = previous.copy(restoring = false)
+                appendSystemError(message.ifBlank { "Could not start a new session." })
+            }
         }
     }
 
@@ -502,11 +523,11 @@ class AcpClient(
      */
     private fun reopen(sessionId: String, replay: Boolean): Boolean {
         val method = if (canLoad) "session/load" else if (canResume) "session/resume" else return false
-        val previousItems = _state.value.items
+        val previousState = _state.value
         val previousId = agentSessionId
         // Replayed updates are addressed to this session; accept them from the start.
         agentSessionId = sessionId
-        _state.update { it.copy(items = if (replay) emptyList() else it.items, restoring = true) }
+        _state.update { it.copy(items = if (replay) emptyList() else it.items, restoring = true, commands = emptyList(), settings = emptyList()) }
         val response = runCatching {
             request(
                 method,
@@ -519,7 +540,7 @@ class AcpClient(
         }.getOrNull()
         if (response == null || response.has("error")) {
             agentSessionId = previousId
-            _state.update { it.copy(items = previousItems, restoring = false) }
+            _state.update { it.copy(items = previousState.items, settings = previousState.settings, commands = previousState.commands, restoring = false) }
             Log.w(TAG, "$method failed: ${response?.optJSONObject("error")}")
             return false
         }
@@ -589,7 +610,7 @@ class AcpClient(
             )
             return
         }
-        val sessionId = response.optJSONObject("result")?.optString("sessionId")
+        val sessionId = response.optJSONObject("result")?.text("sessionId")
         if (sessionId.isNullOrBlank()) {
             _state.update { it.copy(phase = AcpPhase.ERROR, errorDetail = "No session id returned") }
             return
@@ -597,7 +618,7 @@ class AcpClient(
         agentSessionId = sessionId
         rememberSession(sessionId)
         val settings = parseSettings(response.optJSONObject("result"))
-        _state.update { it.copy(phase = AcpPhase.READY, statusText = "", settings = settings) }
+        _state.update { it.copy(phase = AcpPhase.READY, statusText = "", restoring = false, settings = settings.ifEmpty { it.settings }) }
     }
 
     /** Routes a session/new failure to either the sign-in screen or the error card. */
@@ -612,6 +633,7 @@ class AcpClient(
      * Sends a user prompt: plain text plus optional images. Returns immediately; the reply
      * arrives as timeline updates.
      */
+    @Synchronized
     fun send(
         text: String,
         images: List<AcpBlock.Image>,
@@ -627,6 +649,61 @@ class AcpClient(
         files: List<AcpBlock.TextFile>,
     ) {
         val sessionId = agentSessionId ?: return
+        if (_state.value.phase != AcpPhase.READY || _state.value.restoring) return
+        if (text.isBlank() && files.isEmpty() && images.isEmpty()) return
+        val attempt = generation.get()
+        val turn = Any()
+        currentTurn = turn
+        turnInFlight = true
+        stoppedByUser = false
+        _state.update {
+            it.copy(
+                agentBusy = true,
+                items = it.items + AcpItem.UserMessage(nextItemId(), text, images, files),
+            )
+        }
+        scope.launch {
+            try {
+                val content = preparePrompt(text, images, files)
+                if (generation.get() != attempt || stoppedByUser || steerId != null) return@launch
+                // A coding turn routinely runs for many minutes; the reply to session/prompt
+                // arrives only when the whole turn ends, so it must not be on a short timeout.
+                val response = request(
+                    "session/prompt",
+                    JSONObject().put("sessionId", sessionId).put("prompt", content),
+                    timeoutMs = PROMPT_TIMEOUT_MS, turn = turn,
+                )
+                if (generation.get() != attempt) return@launch
+                response.optJSONObject("error")?.let { error ->
+                    appendSystemError(
+                        error.optJSONObject("data")?.optString("message")?.ifBlank { null }
+                            ?: error.optString("message").ifBlank { "The agent could not answer." },
+                    )
+                }
+                when (response.optJSONObject("result")?.optString("stopReason")) {
+                    "max_tokens" -> appendSystemError("The reply was cut off at the model's length limit.")
+                    "max_turn_requests" -> appendSystemError("The agent stopped after too many steps.")
+                    "refusal" -> appendSystemError("The agent declined to continue.")
+                }
+            } catch (failure: Throwable) {
+                if (generation.get() != attempt) return@launch
+                stoppedByUser = true
+                Log.w(TAG, "prompt failed", failure)
+                appendSystemError(failure.message ?: "prompt failed")
+            } finally {
+                synchronized(this@AcpClient) {
+                    if (attempt == generation.get()) {
+                        currentTurn = null
+                        turnInFlight = false
+                        _state.update { it.copy(agentBusy = false) }
+                        if (writer != null) sendNextQueued()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun preparePrompt(text: String, images: List<AcpBlock.Image>, files: List<AcpBlock.TextFile>): JSONArray {
         val caps = _state.value
         val content = JSONArray()
         if (text.isNotBlank()) content.put(JSONObject().put("type", "text").put("text", text))
@@ -635,7 +712,8 @@ class AcpClient(
         // that only gets a link (no embeddedContext) can read it with its own tools, and one that
         // gets it embedded can still refer back to the file.
         files.forEach { file ->
-            val guestPath = saveToGuest(file.name, file.text.toByteArray())
+            val bytes = file.text.toByteArray()
+            val guestPath = saveToGuest(file.name, bytes)
             if (caps.acceptsEmbeddedContext) {
                 content.put(
                     JSONObject().put("type", "resource").put(
@@ -647,7 +725,7 @@ class AcpClient(
                     ),
                 )
             } else {
-                content.put(resourceLink(file.name, guestPath, "text/plain", file.text.length.toLong()))
+                content.put(resourceLink(file.name, guestPath, "text/plain", bytes.size.toLong()))
             }
         }
 
@@ -666,48 +744,12 @@ class AcpClient(
                 content.put(resourceLink(name, saveToGuest(name, bytes), image.mimeType, bytes.size.toLong()))
             }
         }
-        if (content.length() == 0) return
-
-        _state.update {
-            it.copy(
-                agentBusy = true,
-                items = it.items + AcpItem.UserMessage(nextItemId(), text, images, files),
-            )
-        }
-        turnInFlight = true
-        stoppedByUser = false
-        scope.launch {
-            try {
-                // A coding turn routinely runs for many minutes; the reply to session/prompt
-                // arrives only when the whole turn ends, so it must not be on a short timeout.
-                val response = request(
-                    "session/prompt",
-                    JSONObject().put("sessionId", sessionId).put("prompt", content),
-                    timeoutMs = PROMPT_TIMEOUT_MS,
-                )
-                response.optJSONObject("error")?.let { error ->
-                    appendSystemError(
-                        error.optJSONObject("data")?.optString("message")?.ifBlank { null }
-                            ?: error.optString("message").ifBlank { "The agent could not answer." },
-                    )
-                }
-                when (response.optJSONObject("result")?.optString("stopReason")) {
-                    "max_tokens" -> appendSystemError("The reply was cut off at the model's length limit.")
-                    "max_turn_requests" -> appendSystemError("The agent stopped after too many steps.")
-                    "refusal" -> appendSystemError("The agent declined to continue.")
-                }
-            } catch (failure: Throwable) {
-                Log.w(TAG, "prompt failed", failure)
-                appendSystemError(failure.message ?: "prompt failed")
-            } finally {
-                _state.update { it.copy(agentBusy = false) }
-                turnInFlight = false
-                sendNextQueued()
-            }
-        }
+        return content
     }
 
     /** A prompt from session/prompt is still waiting for its answer (the turn has not ended). */
+    @Volatile private var currentTurn: Any? = null
+    @Volatile private var cancelledTurn: Any? = null
     @Volatile private var turnInFlight = false
 
     /** The user pressed Stop: what is queued waits instead of going out on its own. */
@@ -719,7 +761,9 @@ class AcpClient(
     private var queueCounter = 0L
 
     /** Keeps a message for when the current turn ends. */
+    @Synchronized
     fun enqueue(text: String, images: List<AcpBlock.Image>, files: List<AcpBlock.TextFile>) {
+        if (_state.value.phase != AcpPhase.READY || _state.value.restoring) return
         val item = AcpQueuedPrompt(++queueCounter, text, images, files)
         _state.update { it.copy(queued = it.queued + item) }
         // Writing a new message after Stop means carrying on: the queue runs again.
@@ -728,6 +772,7 @@ class AcpClient(
         if (!turnInFlight) sendNextQueued()
     }
 
+    @Synchronized
     fun removeQueued(id: Long) {
         if (steerId == id) steerId = null
         _state.update { state -> state.copy(queued = state.queued.filterNot { it.id == id }) }
@@ -737,6 +782,7 @@ class AcpClient(
      * Sends a queued message now: the agent's current turn is stopped and this message goes
      * out as soon as the agent confirms, ahead of anything else in the queue.
      */
+    @Synchronized
     fun steer(id: Long) {
         if (_state.value.queued.none { it.id == id }) return
         if (!turnInFlight) {
@@ -745,7 +791,7 @@ class AcpClient(
         }
         steerId = id
         val sessionId = agentSessionId ?: return
-        scope.launch { notify("session/cancel", JSONObject().put("sessionId", sessionId)) }
+        cancelTurn(sessionId)
     }
 
     private fun sendNextQueued() {
@@ -759,6 +805,7 @@ class AcpClient(
     }
 
     private fun sendQueued(id: Long) {
+        if (_state.value.phase != AcpPhase.READY || writer == null) return
         val item = _state.value.queued.firstOrNull { it.id == id } ?: return
         _state.update { state -> state.copy(queued = state.queued.filterNot { it.id == id }) }
         sendNow(item.text, item.images, item.files)
@@ -776,8 +823,10 @@ class AcpClient(
     private fun saveToGuest(name: String, bytes: ByteArray): String {
         val dir = java.io.File(com.termfold.app.shell.ShellPaths.rootfsDir(context), "tmp/termfold")
         dir.mkdirs()
-        java.io.File(dir, name).writeBytes(bytes)
-        return "/tmp/termfold/$name"
+        val safe = name.substringAfterLast('/').replace(Regex("[^a-zA-Z0-9_.-]"), "_").takeLast(100)
+        val file = File.createTempFile("acp-", "-$safe", dir)
+        file.writeBytes(bytes)
+        return "/tmp/termfold/${file.name}"
     }
 
     private fun extensionFor(mime: String): String = when (mime.lowercase()) {
@@ -920,11 +969,12 @@ class AcpClient(
         }
     }
 
+    @Synchronized
     fun cancel() {
         val sessionId = agentSessionId ?: return
         stoppedByUser = true
         steerId = null
-        scope.launch { notify("session/cancel", JSONObject().put("sessionId", sessionId)) }
+        cancelTurn(sessionId)
         _state.update { it.copy(agentBusy = false) }
     }
 
@@ -933,7 +983,20 @@ class AcpClient(
      * the answer is a JSON-RPC response carrying the agent's own id; it has nothing to do with
      * [pending], which holds this client's outgoing requests.
      */
+    @Synchronized
     fun respondPermission(requestId: Any, optionId: String?) {
+        val first = _state.value.pendingPermission ?: return
+        if (first.requestId != requestId || (optionId != null && first.options.none { it.id == optionId })) return
+        _state.update { it.copy(permissions = it.permissions.filterNot { p -> p.requestId == requestId }) }
+        val owner = process
+        scope.launch {
+            if (owner !== process) return@launch
+            runCatching { writePermission(requestId, optionId) }
+                .onFailure { if (owner === process) appendSystemError("Could not send the permission response.") }
+        }
+    }
+
+    private fun writePermission(requestId: Any, optionId: String?) {
         val outcome = if (optionId == null) {
             JSONObject().put("outcome", JSONObject().put("outcome", "cancelled"))
         } else {
@@ -946,42 +1009,58 @@ class AcpClient(
                 .put("result", outcome)
                 .toString(),
         )
-        _state.update { it.copy(pendingPermission = null) }
     }
 
     /** Ends the agent process. The stored agent install survives; only the process tree dies. */
+    @Synchronized
     fun close() {
+        generation.incrementAndGet()
+        writer = null
         closedByUser = true
         running.set(false)
         failPending("Session closed")
         runCatching { process?.destroy() }
         process = null
-        scope.launch {
-            _state.update { it.copy(phase = AcpPhase.CLOSED, agentBusy = false) }
-        }
+        _state.update { it.copy(phase = AcpPhase.CLOSED, agentBusy = false, permissions = emptyList()) }
     }
 
     // --- Wire protocol --------------------------------------------------------------------------
 
-    private fun request(method: String, params: JSONObject, timeoutMs: Long = 120_000): JSONObject {
+    private fun request(method: String, params: JSONObject, timeoutMs: Long = 120_000, turn: Any? = null): JSONObject {
         val id = nextId.getAndIncrement()
         val deferred = CompletableDeferred<JSONObject>()
         pending[id] = deferred
-        writeLine(
-            JSONObject()
-                .put("jsonrpc", "2.0")
-                .put("id", id)
-                .put("method", method)
-                .put("params", params)
-                .toString(),
-        )
-        return kotlinx.coroutines.runBlocking {
-            try {
-                withTimeout(timeoutMs) { deferred.await() }
-            } catch (failure: Throwable) {
-                pending.remove(id)
-                throw failure
+        try {
+            synchronized(writeLock) {
+                if (turn != null && (currentTurn !== turn || cancelledTurn === turn)) return JSONObject()
+                writeLine(
+                    JSONObject().put("jsonrpc", "2.0").put("id", id)
+                        .put("method", method).put("params", params).toString(),
+                )
             }
+            return kotlinx.coroutines.runBlocking { withTimeout(timeoutMs) { deferred.await() } }
+        } finally {
+            pending.remove(id)
+        }
+    }
+
+    private fun cancelTurn(sessionId: String) {
+        val owner = process
+        val turn = currentTurn ?: return
+        if (turn === cancelledTurn) return
+        cancelledTurn = turn
+        val approvals = _state.value.permissions
+        _state.update { it.copy(permissions = emptyList()) }
+        scope.launch {
+            if (owner !== process) return@launch
+            runCatching {
+                approvals.forEach { writePermission(it.requestId, null) }
+                synchronized(writeLock) {
+                    if (turn === currentTurn && owner === process) {
+                        notify("session/cancel", JSONObject().put("sessionId", sessionId))
+                    }
+                }
+            }.onFailure { if (owner === process) appendSystemError("Could not cancel the turn.") }
         }
     }
 
@@ -997,7 +1076,7 @@ class AcpClient(
 
     private fun writeLine(line: String) {
         synchronized(writeLock) {
-            writer?.let { writer ->
+            checkNotNull(writer) { "Agent disconnected" }.let { writer ->
                 writer.write(line)
                 writer.write("\n")
                 writer.flush()
@@ -1050,29 +1129,20 @@ class AcpClient(
     }
 
     private fun handlePermissionRequest(id: Any, params: JSONObject?) {
-        val options = params?.optJSONArray("options") ?: JSONArray()
-        val parsed = List(options.length()) { index ->
-            val option = options.getJSONObject(index)
-            AcpPermissionOption(
-                id = option.optString("optionId"),
-                name = option.text("name"),
-                kind = option.optString("kind"),
-            )
+        val request = params?.let { parsePermission(id, it) }
+        if (request == null || currentTurn == null || currentTurn === cancelledTurn || !acceptsSession(agentSessionId, params.text("sessionId")) || stoppedByUser) {
+            writePermission(id, null)
+            return
         }
-        val toolCallId = params?.optJSONObject("toolCall")?.optString("toolCallId")
-        _state.update {
-            it.copy(
-                pendingPermission = AcpPendingPermission(
-                    requestId = id,
-                    toolCallId = toolCallId,
-                    options = parsed,
-                ),
-            )
+        _state.update { state ->
+            if (state.permissions.any { it.requestId == id }) state
+            else state.copy(permissions = state.permissions + request)
         }
     }
 
     private fun handleUpdate(params: JSONObject?) {
         val update = params?.optJSONObject("update") ?: return
+        if (!acceptsSession(agentSessionId, params.text("sessionId"))) return
         when (update.optString("sessionUpdate")) {
             "agent_message_chunk" -> blocks(update.opt("content")).forEach { block ->
                 when (block) {
@@ -1096,39 +1166,25 @@ class AcpClient(
                 if (block is AcpBlock.Text) appendText(block.text, asThought = true)
             }
 
-            "tool_call" -> {
-                val item = AcpItem.ToolCall(
-                    id = nextItemId(),
-                    toolCallId = update.optString("toolCallId"),
-                    title = update.optString("title").ifBlank { "Tool call" },
-                    kind = update.optString("kind").ifBlank { "other" },
-                    status = update.optString("status").ifBlank { "in_progress" },
-                    detail = toolContentText(update.optJSONArray("content")),
-                    paths = toolPaths(update),
-                )
-                _state.update { it.copy(items = it.items + item) }
-            }
-
-            "tool_call_update" -> {
-                val toolCallId = update.optString("toolCallId")
+            "tool_call", "tool_call_update" -> {
+                val id = update.text("toolCallId").ifBlank { return }
+                val detail = toolContentText(update.optJSONArray("content"))
+                    .ifBlank { rawOutputText(update.opt("rawOutput")) }.take(32_000)
+                val paths = toolPaths(update)
                 _state.update { state ->
-                    state.copy(
-                        items = state.items.map { item ->
-                            if (item !is AcpItem.ToolCall || item.toolCallId != toolCallId) {
-                                item
-                            } else {
-                                item.copy(
-                                    title = update.optString("title").ifBlank { item.title },
-                                    status = update.optString("status").ifBlank { item.status },
-                                    // Updates carry the tool's content so far, so it replaces
-                                    // rather than appends; an update without content keeps it.
-                                    detail = toolContentText(update.optJSONArray("content"))
-                                        .ifBlank { item.detail },
-                                    paths = toolPaths(update).ifEmpty { item.paths },
-                                )
-                            }
-                        },
+                    val index = state.items.indexOfLast { it is AcpItem.ToolCall && it.toolCallId == id }
+                    val old = state.items.getOrNull(index) as? AcpItem.ToolCall
+                    val call = AcpItem.ToolCall(
+                        id = old?.id ?: nextItemId(),
+                        toolCallId = id,
+                        title = update.text("title").ifBlank { old?.title ?: "Tool call" },
+                        kind = update.text("kind").ifBlank { old?.kind ?: "other" },
+                        status = update.text("status").ifBlank { old?.status ?: "in_progress" },
+                        detail = detail.ifBlank { old?.detail.orEmpty() },
+                        paths = paths.ifEmpty { old?.paths.orEmpty() },
                     )
+                    state.copy(items = if (index < 0) state.items + call
+                        else state.items.toMutableList().apply { set(index, call) })
                 }
             }
 
@@ -1256,7 +1312,9 @@ class AcpClient(
                     mimeType = block.optString("mimeType", "image/png"),
                 )
 
-                else -> AcpBlock.Text(block.optString("text"))
+                "resource" -> AcpBlock.Text(block.optJSONObject("resource")?.text("text").orEmpty())
+                "resource_link" -> AcpBlock.Text(block.text("uri"))
+                else -> AcpBlock.Text(block.text("text"))
             }
         }.filterNot { it is AcpBlock.Text && it.text.isEmpty() }
     }
@@ -1334,7 +1392,8 @@ class AcpClient(
             when (entry.optString("type")) {
                 "content" -> blocks(entry.opt("content"))
                     .filterIsInstance<AcpBlock.Text>().joinToString("\n") { it.text }
-                "diff" -> "Edited " + entry.optString("path")
+                "diff" -> diffPreview(entry)
+                "terminal" -> "Terminal " + entry.text("terminalId")
                 "text" -> entry.optString("text")
                 else -> null
             }

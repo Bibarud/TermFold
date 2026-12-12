@@ -1,5 +1,6 @@
 package com.termfold.app.ui.screens
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -33,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -203,7 +202,7 @@ private fun FolderCard(folder: Folder, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, Palette.Border)
             .background(Palette.Card)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 18.dp),
@@ -215,7 +214,7 @@ private fun FolderCard(folder: Folder, onClick: () -> Unit) {
             modifier = Modifier.size(40.dp),
         )
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(14.dp))
 
         Text(
             text = folder.name,
@@ -248,7 +247,8 @@ private fun HeaderBar(
             .padding(start = 20.dp, end = 12.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.termfold.app.ui.components.BrandMark(size = 30.dp)
+        com.termfold.app.ui.components.BrandMark(30.dp)
+        Text("TermFold", modifier = Modifier.padding(start = 8.dp), fontFamily = com.termfold.app.ui.theme.Mono, color = Palette.Text)
 
         Spacer(Modifier.weight(1f))
 
@@ -280,7 +280,6 @@ fun SearchField(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
             .background(Palette.Field),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -360,7 +359,6 @@ fun TextPromptDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
                     .background(Palette.Field),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -436,9 +434,8 @@ fun PresetChips(
             Box(
                 modifier = Modifier
                     .height(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
                     .background(if (active) Palette.CardPressed else Palette.Field)
-                    .border(1.dp, if (active) Palette.TextFaint else Color.Transparent, RoundedCornerShape(12.dp))
+                    .border(1.dp, if (active) Palette.TextFaint else Color.Transparent, RectangleShape)
                     .clickable { onSelect(index) }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,8 +35,7 @@ import com.termfold.app.ui.theme.Palette
 /** Shared row geometry so every list in the app lines up. */
 object RowSpec {
     val Height = 64.dp
-    val Radius = 18.dp
-    val Gap = 10.dp
+    val Gap = 4.dp
     val HorizontalPadding = 7.dp
 }
 
@@ -52,13 +50,11 @@ fun ListRow(
     highlighted: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(RowSpec.Radius)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(RowSpec.Height)
-            .clip(shape)
             .background(if (highlighted) Palette.CardPressed else Palette.Card)
             .then(
                 if (onClick != null) {
@@ -191,7 +187,6 @@ fun PrimaryButton(
         Box(
             modifier = modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
                 .background(Palette.Accent)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -203,7 +198,6 @@ fun PrimaryButton(
     Row(
         modifier = modifier
             .height(40.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(Palette.Accent)
             .clickable(onClick = onClick)
             .padding(start = 12.dp, end = 16.dp),
@@ -259,8 +253,8 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun GroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = Palette.TextFaint,
+        style = MaterialTheme.typography.titleMedium,
+        color = Palette.Text,
         fontWeight = FontWeight.Medium,
         modifier = modifier.padding(start = 6.dp, bottom = 8.dp, top = 6.dp),
     )
@@ -273,7 +267,7 @@ fun RowSpacer() {
 }
 
 
-/** The TermFold logo mark (the folded folder), used wherever the app shows its own brand. */
+/** The TermFold logo mark (the folded prompt), used wherever the app shows its own brand. */
 @Composable
 fun BrandMark(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, alpha: Float = 1f) {
     Image(

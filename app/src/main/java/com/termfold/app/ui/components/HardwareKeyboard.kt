@@ -1,5 +1,7 @@
 package com.termfold.app.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -18,8 +20,7 @@ import android.view.MotionEvent
  */
 object PhysicalKeyboard {
 
-    @Volatile
-    var inUse: Boolean = false
+    var inUse by androidx.compose.runtime.mutableStateOf(false)
         private set
 
     /** Returns true when this event came from a physical keyboard (and records that). */

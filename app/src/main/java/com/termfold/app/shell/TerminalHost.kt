@@ -94,21 +94,17 @@ object TerminalHost : TerminalHostCallbacks {
     private var currentKey: String? = null
     private var bridge: TerminalBridge? = null
 
-    /**
-     * The `TerminalView` currently displaying the session, if any.
-     *
-     * The session produces output on a background thread and only notifies its client; something
-     * has to turn that notification into a redraw. The view registers itself here, and
-     * [onScreenUpdate] is what the UI uses to invalidate it.
-     */
-    @Volatile
-    var currentView: com.termux.view.TerminalView? = null
+    // A tile owns its view only while mounted. The session survives layout changes.
+    private val views = mutableMapOf<String, com.termux.view.TerminalView>()
+    fun attach(key: String, view: com.termux.view.TerminalView) { views[key] = view }
+    fun detach(key: String, view: com.termux.view.TerminalView) { views.remove(key, view) }
+    fun sessionFor(key: String) = entries[key]?.session
+    fun bridgeFor(key: String) = entries[key]?.bridge
 
     /**
      * UI hooks. They are functions rather than direct references because the UI can be detached
      * while the shell keeps running, and a detached terminal must not be written to.
      */
-    var onScreenUpdate: (() -> Unit)? = null
     var onTap: (() -> Unit)? = null
     var onBackPressed: (() -> Unit)? = null
 
@@ -155,7 +151,7 @@ object TerminalHost : TerminalHostCallbacks {
     fun claimDisplay(owner: Any) {
         if (displayOwner === owner) return
         displayOwner = owner
-        // Recreates the terminal views, and only the owner's registers itself as currentView.
+        // Recreates the terminal views, and only the owner registers its views.
         _generation.value += 1
     }
 
@@ -198,13 +194,32 @@ object TerminalHost : TerminalHostCallbacks {
         currentKey = key
         bridge = entry.bridge
         _exited.value = !entry.session.isRunning
-        _title.value = entry.spec.title
+        _title.value = entry.session.title?.takeIf { it.isNotBlank() } ?: entry.spec.title
         _generation.value += 1
         Log.i(TAG, "Attached '${entry.spec.title}' (${entries.size} stored)")
     }
 
     private fun open(context: Context, key: String, spec: Spec) {
-        val client = TerminalBridge(context, this)
+        val callbacks = object : TerminalHostCallbacks by this {
+            override fun terminalSession() = sessionFor(key)
+            private var drawPending = false
+            override fun onScreenUpdated() {
+                val view = views[key] ?: return
+                if (drawPending) return
+                drawPending = true
+                view.postOnAnimation {
+                    drawPending = false
+                    views[key]?.onScreenUpdated()
+                }
+            }
+            override fun onTitleChanged(title: String) {
+                if (currentKey == key) _title.value = title
+            }
+            override fun onTap() {
+                if (currentKey == key) this@TerminalHost.onTap()
+            }
+        }
+        val client = TerminalBridge(context, callbacks)
         val started = ShellSessions.start(
             context = context,
             client = client,
@@ -239,7 +254,7 @@ object TerminalHost : TerminalHostCallbacks {
      */
     fun recolor() {
         entries.values.forEach { entry -> runCatching { entry.session.emulator?.mColors?.reset() } }
-        currentView?.let { view ->
+        views.values.forEach { view ->
             view.setBackgroundColor(ShellTheme.windowBackground)
             view.onScreenUpdated()
         }
@@ -290,6 +305,7 @@ object TerminalHost : TerminalHostCallbacks {
      * off the main thread; the path is typed when it is ready.
      */
     fun insertImage(context: Context, uri: android.net.Uri) {
+        val target = session ?: return
         val app = context.applicationContext
         Thread {
             val encoded = com.termfold.app.acp.PastedImages.load(app, uri) ?: return@Thread
@@ -301,8 +317,8 @@ object TerminalHost : TerminalHostCallbacks {
             // image path into an image attachment. The emulator is not thread-safe, hence main.
             val path = "/tmp/termfold/$name"
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                val emulator = session?.emulator
-                if (emulator != null) emulator.paste(path) else write("$path ")
+                val emulator = target.emulator
+                if (emulator != null) emulator.paste(path) else target.write("$path ")
             }
         }.start()
     }
@@ -312,7 +328,7 @@ object TerminalHost : TerminalHostCallbacks {
     override fun terminalSession(): TerminalSession? = session
 
     override fun onScreenUpdated() {
-        onScreenUpdate?.invoke()
+        views[currentKey]?.onScreenUpdated()
     }
 
     override fun onTitleChanged(title: String) {
@@ -345,6 +361,8 @@ object TerminalHost : TerminalHostCallbacks {
         // its entry until the user next opens it, and is then replaced with a fresh process.
         if (entries[currentKey]?.session === session) {
             _exited.value = true
+        } else if (entries.values.any { it.session === session }) {
+            _generation.value += 1
         }
     }
 }

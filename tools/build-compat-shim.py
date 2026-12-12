@@ -18,6 +18,7 @@ ASSETS = os.path.join(ROOT, "app", "src", "main", "assets")
 
 # Android ABI -> Zig target. glibc 2.17 is the floor, so the library loads in any Debian guest.
 TARGETS = {
+    "armeabi-v7a": "arm-linux-gnueabihf.2.17",
     "arm64-v8a": "aarch64-linux-gnu.2.17",
     "x86_64": "x86_64-linux-gnu.2.17",
 }

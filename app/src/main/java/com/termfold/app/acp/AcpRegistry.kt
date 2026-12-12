@@ -25,6 +25,7 @@ object AcpRegistry {
         "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json"
     private const val MAX_AGE_MS = 6 * 60 * 60 * 1000L
 
+    @Volatile private var cachedAt = 0L
     @Volatile
     private var memoryCache: List<AcpAgent>? = null
 
@@ -42,41 +43,36 @@ object AcpRegistry {
      * this, so a session created for an agent that is no longer offered still opens.
      */
     suspend fun all(context: Context, forceRefresh: Boolean = false): List<AcpAgent> {
-        memoryCache?.let { if (!forceRefresh) return it }
-
-        val cache = cacheFile(context)
-        val fresh = cache.isFile && System.currentTimeMillis() - cache.lastModified() < MAX_AGE_MS
-        if (!forceRefresh && fresh) {
-            parse(cache.readText())?.let { parsed ->
-                memoryCache = parsed
-                return parsed
+        memoryCache?.let { if (!forceRefresh && System.currentTimeMillis() - cachedAt in 0 until MAX_AGE_MS) return it }
+        return withContext(Dispatchers.IO) {
+            val cache = cacheFile(context)
+            val disk = runCatching { if (cache.isFile) parse(cache.readText()) else null }.getOrNull()
+            if (!forceRefresh && disk != null && System.currentTimeMillis() - cache.lastModified() in 0 until MAX_AGE_MS) {
+                cachedAt = cache.lastModified()
+                memoryCache = disk
+                return@withContext disk
             }
-        }
-
-        val body = withContext(Dispatchers.IO) {
-            runCatching {
+            val body = runCatching {
                 val connection = URL(REGISTRY_URL).openConnection() as HttpURLConnection
-                connection.connectTimeout = 15_000
-                connection.readTimeout = 30_000
-                connection.inputStream.bufferedReader().use { it.readText() }
-            }.onFailure {
-                Log.w(TAG, "Registry fetch failed", it)
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                try { connection.inputStream.bufferedReader().use { it.readText() } }
+                finally { connection.disconnect() }
             }.getOrNull()
-        }
-        if (body.isNullOrBlank()) {
-            // Offline, or the CDN is unreachable: stale cache beats nothing.
-            if (cache.isFile) parse(cache.readText())?.let { parsed ->
-                memoryCache = parsed
-                return parsed
+            val parsed = body?.let(::parse)
+            if (parsed == null) return@withContext memoryCache ?: disk.orEmpty().also { memoryCache = it }
+            runCatching {
+                cache.parentFile?.mkdirs()
+                val tmp = File.createTempFile("registry", ".tmp", cache.parentFile)
+                try {
+                    tmp.writeText(body)
+                    tmp.renameTo(cache)
+                } finally { tmp.delete() }
             }
-            return emptyList()
+            cachedAt = System.currentTimeMillis()
+            memoryCache = parsed
+            parsed
         }
-
-        runCatching {
-            cache.parentFile?.mkdirs()
-            cache.writeText(body)
-        }
-        return parse(body)?.also { memoryCache = it } ?: emptyList()
     }
 
     fun cached(context: Context, agentId: String): AcpAgent? =
@@ -93,7 +89,7 @@ object AcpRegistry {
     val UNSUPPORTED = setOf("antigravity-acp")
 
     private val OFFERED = listOf(
-        "claude-acp", "codex-acp", "opencode", "cursor", "devin", "pi-acp", "omp",
+        "claude-acp", "codex-acp", "opencode", "gemini", "cursor", "devin", "pi-acp", "omp",
     )
     // Not offered: Google Antigravity (antigravity-acp). Its ACP server is built with TCMalloc,
     // which assumes a 48-bit address space and aborts on Android kernels (39-bit). Its agy CLI
@@ -101,7 +97,8 @@ object AcpRegistry {
 
     private fun parse(body: String): List<AcpAgent>? = runCatching {
         val root = JSONObject(body)
-        val agents = root.optJSONArray("agents") ?: return emptyList()
+        val agents = root.optJSONArray("agents") ?: return null
+        if (agents.length() == 0) return null
         val fromRegistry = List(agents.length()) { index ->
             runCatching { fromJson(agents.getJSONObject(index)) }.getOrNull()
         }.filterNotNull()
@@ -119,6 +116,7 @@ object AcpRegistry {
      * The npm package is not used because it needs a newer Bun than the guest has.
      */
     private fun extraAgents(): List<AcpAgent> {
+        if (Build.SUPPORTED_ABIS.firstOrNull() == "armeabi-v7a") return emptyList()
         val arch = if (Build.SUPPORTED_ABIS.firstOrNull()?.contains("x86") == true) "x64" else "arm64"
         return listOf(
             AcpAgent(
@@ -149,11 +147,12 @@ object AcpRegistry {
         val npx = dist?.optJSONObject("npx")
         val uvx = dist?.optJSONObject("uvx")
 
-        if (binary != null) {
-            val platform = when {
+        val platform = when {
+                Build.SUPPORTED_ABIS.firstOrNull() == "armeabi-v7a" -> "linux-armv7"
                 Build.SUPPORTED_ABIS.firstOrNull()?.contains("x86") == true -> "linux-x86_64"
                 else -> "linux-aarch64"
             }
+        if (binary?.optJSONObject(platform) != null) {
             // Only the exact ABI is usable: the guest has no user-mode emulation, so an
             // x86_64 binary would die with a confusing exec failure on an arm64 phone and
             // vice versa. Agents without a build for this device are simply not offered.

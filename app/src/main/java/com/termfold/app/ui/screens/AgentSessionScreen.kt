@@ -1,5 +1,6 @@
 package com.termfold.app.ui.screens
 
+import androidx.compose.ui.graphics.RectangleShape
 import android.content.ClipData
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,7 +45,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
@@ -120,14 +121,13 @@ import kotlinx.coroutines.withContext
 import com.termfold.app.ui.theme.Motion
 
 // A comfortable reading width: on a tablet the chat stays a column, not a banner.
-private val ContentMaxWidth = 680.dp
+private val ContentMaxWidth = 840.dp
 
 /** A paste this long (or this many lines) becomes a text-file attachment instead of input. */
 private const val LongPasteChars = 1_200
 private const val LongPasteLines = 25
 
 /** The user's side of the conversation: a quiet raised surface, not a coloured bubble. */
-private val UserBubble = Color(0xFF1A1A1F)
 
 /**
  * The native agent interface for ACP sessions: the agent runs inside the bundled Debian
@@ -180,7 +180,7 @@ fun AgentSessionScreen(
         return
     }
 
-    val client = remember(agentId) {
+    val client = remember(agentId, key) {
         AcpSessions.client(key) ?: AcpSessions.put(
             key,
             AcpClient(
@@ -192,7 +192,7 @@ fun AgentSessionScreen(
         )
     }
 
-    LaunchedEffect(agentId) { client.start() }
+    LaunchedEffect(client) { client.start() }
 
     val state by client.state.collectAsStateWithLifecycle()
     var showHistory by remember { mutableStateOf(false) }
@@ -200,23 +200,23 @@ fun AgentSessionScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .imePadding(),
+            .navigationBarsPadding().imePadding(),
     ) {
         SessionHeader(
             title = resolved.name,
-            subtitle = folder.name + " · " + phaseLabel(state),
+            subtitle = folder.name,
             iconUrl = resolved.iconUrl,
             onBack = onBack,
             live = state.agentBusy,
             previewDir = guestDir,
             filesOpen = filesOpen,
             onToggleFiles = onToggleFiles,
-            onHistory = if (state.canResumeSessions && state.phase == AcpPhase.READY) {
+            onHistory = if (state.canResumeSessions && state.canSwitch) {
                 { showHistory = true }
             } else {
                 null
             },
-            onRestart = if (state.phase == AcpPhase.READY || state.phase == AcpPhase.ERROR) {
+            onRestart = if (state.canSwitch || state.phase == AcpPhase.ERROR) {
                 { client.restart() }
             } else {
                 null
@@ -235,7 +235,7 @@ fun AgentSessionScreen(
 
                 state.phase == AcpPhase.INSTALLING || state.phase == AcpPhase.CONNECTING ->
                     CenterPanel {
-                        AgentIconImage(iconUrl = resolved.iconUrl, name = resolved.name, size = 52.dp, cornerRadius = 16.dp)
+                        AgentIconImage(iconUrl = resolved.iconUrl, name = resolved.name, size = 52.dp)
                         Spacer(Modifier.height(18.dp))
                         PanelTitle(stringResource(R.string.acp_setting_up, resolved.name))
                         Spacer(Modifier.height(10.dp))
@@ -248,12 +248,11 @@ fun AgentSessionScreen(
                                 color = Palette.TextDim,
                             )
                         }
-                        Spacer(Modifier.height(18.dp))
-                        PanelBody(stringResource(R.string.acp_first_run_note))
+
                     }
 
                 state.phase == AcpPhase.AUTH_REQUIRED -> CenterPanel {
-                    AgentIconImage(iconUrl = resolved.iconUrl, name = resolved.name, size = 52.dp, cornerRadius = 16.dp)
+                    AgentIconImage(iconUrl = resolved.iconUrl, name = resolved.name, size = 52.dp)
                     Spacer(Modifier.height(18.dp))
                     PanelTitle(stringResource(R.string.acp_auth_required))
                     Spacer(Modifier.height(8.dp))
@@ -276,7 +275,6 @@ fun AgentSessionScreen(
                             color = Palette.TextDim,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
                                 .background(Palette.Card)
                                 .padding(12.dp)
                                 .heightIn(max = 180.dp)
@@ -288,7 +286,7 @@ fun AgentSessionScreen(
                 }
 
                 else -> CenterPanel {
-                    AgentIconImage(iconUrl = resolved.iconUrl, name = resolved.name, size = 52.dp, cornerRadius = 16.dp)
+                    AgentIconImage(iconUrl = resolved.iconUrl, name = resolved.name, size = 52.dp)
                     Spacer(Modifier.height(18.dp))
                     PanelTitle(stringResource(R.string.acp_ready_title, resolved.name))
                     Spacer(Modifier.height(6.dp))
@@ -301,13 +299,15 @@ fun AgentSessionScreen(
             }
         }
 
-        if (state.phase == AcpPhase.READY) {
+        if (state.restoring) {
+            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.Accent)
+        } else if (state.phase == AcpPhase.READY) {
             Composer(
                 agentId = resolved.id,
                 agentName = resolved.name,
                 agentBusy = state.agentBusy,
                 commands = state.commands,
-                canResume = state.canResumeSessions,
+                canResume = state.canResumeSessions && state.canSwitch,
                 onResume = { showHistory = true },
                 onNewSession = { client.startNewSession() },
                 settings = state.settings,
@@ -327,6 +327,7 @@ fun AgentSessionScreen(
     }
 
     state.pendingPermission?.let { pending ->
+        androidx.compose.runtime.key(pending.requestId) {
         PermissionDialog(
             pending = pending,
             toolCall = state.items.lastOrNull {
@@ -335,17 +336,8 @@ fun AgentSessionScreen(
             onPick = { optionId -> client.respondPermission(pending.requestId, optionId) },
             onDeny = { client.respondPermission(pending.requestId, null) },
         )
+        }
     }
-}
-
-@Composable
-private fun phaseLabel(state: AcpUiState): String = when {
-    state.agentBusy -> stringResource(R.string.acp_working)
-    state.phase == AcpPhase.READY -> stringResource(R.string.acp_phase_ready)
-    state.phase == AcpPhase.AUTH_REQUIRED -> stringResource(R.string.acp_phase_signin)
-    state.phase == AcpPhase.ERROR -> stringResource(R.string.acp_phase_stopped)
-    state.phase == AcpPhase.CLOSED -> stringResource(R.string.acp_phase_stopped)
-    else -> stringResource(R.string.acp_phase_starting)
 }
 
 @Composable
@@ -375,7 +367,7 @@ private fun SessionHeader(
             )
             Spacer(Modifier.width(4.dp))
             Box {
-                AgentIconImage(iconUrl = iconUrl, name = title, size = 32.dp, cornerRadius = 9.dp)
+                AgentIconImage(iconUrl = iconUrl, name = title, size = 32.dp)
                 if (live) {
                     Box(
                         Modifier
@@ -390,21 +382,13 @@ private fun SessionHeader(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Palette.Text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Palette.TextFaint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.Text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) {
+                    Text(" / $subtitle", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
             }
             if (onToggleFiles != null) {
                 PreviewButton(previewDir)
@@ -467,7 +451,6 @@ private fun PhaseBanner(state: AcpUiState, onRetry: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(10.dp))
             .background(Palette.Card)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -490,7 +473,6 @@ private fun PhaseBanner(state: AcpUiState, onRetry: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge,
                 color = Palette.Accent,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onRetry)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
@@ -529,8 +511,7 @@ private fun PanelBody(text: String) {
 private fun PillButton(label: String, icon: ImageVector, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, Palette.Border, RoundedCornerShape(12.dp))
+            .border(1.dp, Palette.Border, RectangleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -618,9 +599,8 @@ private fun Timeline(state: AcpUiState, workspaceDir: String, modifier: Modifier
         ) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
                     .background(Palette.CardPressed)
-                    .border(1.dp, Palette.Border, RoundedCornerShape(50))
+                    .border(1.dp, Palette.Border, RectangleShape)
                     .clickable {
                         following = true
                         scope.launch {
@@ -671,12 +651,11 @@ private fun UserMessageRow(item: AcpItem.UserMessage) {
                     color = Palette.Text,
                     modifier = Modifier
                         .widthIn(max = 560.dp)
-                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 5.dp))
-                        .background(UserBubble)
+                        .background(Palette.AccentSoft)
                         .border(
                             1.dp,
-                            Palette.BorderSoft,
-                            RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 5.dp),
+                            Palette.Accent.copy(alpha = .3f),
+                            RectangleShape,
                         )
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 )
@@ -708,9 +687,8 @@ private fun ImageThumb(image: AcpBlock.Image, size: Int, onRemove: (() -> Unit)?
     Box(
         Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(Palette.Card)
-            .border(1.dp, Palette.BorderSoft, RoundedCornerShape(12.dp)),
+            .border(1.dp, Palette.BorderSoft, RectangleShape),
     ) {
         bitmap?.let { thumb ->
             Image(
@@ -741,9 +719,8 @@ private fun ImageThumb(image: AcpBlock.Image, size: Int, onRemove: (() -> Unit)?
 private fun FileChip(file: AcpBlock.TextFile, onClick: (() -> Unit)? = null, onRemove: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
             .background(Palette.Card)
-            .border(1.dp, Palette.BorderSoft, RoundedCornerShape(12.dp))
+            .border(1.dp, Palette.BorderSoft, RectangleShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(start = 10.dp, end = if (onRemove != null) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -826,7 +803,6 @@ private fun ThoughtRow(item: AcpItem.Thought, live: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
             .clickable { expanded = !expanded }
             .padding(vertical = 4.dp),
     ) {
@@ -908,9 +884,8 @@ private fun ToolCallRow(item: AcpItem.ToolCall, workspaceDir: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = hasDetail) { open = !open }
-            .padding(vertical = 4.dp),
+            .heightIn(min = 40.dp).padding(vertical = 9.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -928,8 +903,11 @@ private fun ToolCallRow(item: AcpItem.ToolCall, workspaceDir: String) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            // A finished call needs no mark; a failed one is already red, a running one spins.
-            if (item.status != "completed" && item.status != "failed") {
+            if (item.status == "completed") {
+                Icon(TermFoldIcons.Check, null, tint = Palette.Green, modifier = Modifier.size(15.dp))
+            } else if (item.status == "failed" || item.status == "cancelled") {
+                Text(item.status, color = Palette.Pink, style = MaterialTheme.typography.labelSmall)
+            } else {
                 Spacer(Modifier.width(10.dp))
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = Palette.Accent)
             }
@@ -953,7 +931,6 @@ private fun ToolCallRow(item: AcpItem.ToolCall, workspaceDir: String) {
                     softWrap = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
                         .background(Palette.Card)
                         .heightIn(max = 280.dp)
                         .verticalScroll(rememberScrollState())
@@ -972,8 +949,7 @@ private fun PlanCard(item: AcpItem.Plan) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, Palette.BorderSoft, RoundedCornerShape(12.dp))
+            .border(1.dp, Palette.BorderSoft, RectangleShape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1022,7 +998,6 @@ private fun NoticeRow(text: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
             .background(Palette.Pink.copy(alpha = 0.07f))
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1108,7 +1083,7 @@ private fun PermissionDialog(
     AlertDialog(
         onDismissRequest = onDeny,
         containerColor = Palette.Card,
-        shape = RoundedCornerShape(20.dp),
+        shape = RectangleShape,
         title = {
             Text(
                 text = stringResource(R.string.acp_permission_title),
@@ -1117,43 +1092,45 @@ private fun PermissionDialog(
             )
         },
         text = {
-            Column {
-                if (toolCall != null) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (pending.title.isNotBlank() || toolCall != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
                             .background(Palette.Bg)
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(toolIcon(toolCall.kind), null, tint = Palette.TextDim, modifier = Modifier.size(16.dp))
+                        Icon(toolIcon(toolCall?.kind ?: "other"), null, tint = Palette.TextDim, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = toolCall.title,
+                            text = pending.title.ifBlank { toolCall?.title.orEmpty() },
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 12.5.sp),
                             color = Palette.Text,
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis,
+
                         )
                     }
                     Spacer(Modifier.height(14.dp))
                 }
+                if (pending.detail.isNotBlank() && pending.detail != pending.title) {
+                    SelectionContainer {
+                        Text(pending.detail, color = Palette.Text, fontFamily = Mono,
+                            modifier = Modifier.padding(bottom = 14.dp), fontSize = 13.sp)
+                    }
+                }
                 pending.options.forEach { option ->
-                    // Every option reads in white; only "allow once" is filled, as the default.
                     Text(
                         text = option.name,
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
+                        color = if (option.kind == "allow_once") Palette.OnAccent else Palette.Text,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(12.dp))
                             .then(
                                 if (option.kind == "allow_once") {
                                     Modifier.background(Palette.Accent)
                                 } else {
-                                    Modifier.border(1.dp, Palette.Border, RoundedCornerShape(12.dp))
+                                    Modifier.border(1.dp, Palette.Border, RectangleShape)
                                 },
                             )
                             .clickable { onPick(option.id) }
@@ -1224,7 +1201,7 @@ private fun Composer(
     // whatever the agent published.
     val builtIns = buildList {
         if (canResume) add(AcpCommand(BUILTIN_RESUME, stringResource(R.string.acp_cmd_resume), ""))
-        add(AcpCommand(BUILTIN_NEW, stringResource(R.string.acp_cmd_new), ""))
+        if (!agentBusy && queued.isEmpty()) add(AcpCommand(BUILTIN_NEW, stringResource(R.string.acp_cmd_new), ""))
     }
     val allCommands = builtIns + commands.filter { c -> builtIns.none { it.name == c.name } }
     val typed = input.text.toString()
@@ -1252,6 +1229,7 @@ private fun Composer(
     fun send() {
         if (!canSend) return
         val text = input.text.toString().trim()
+        builtIns.firstOrNull { "/${it.name}" == text }?.let { pickCommand(it); return }
         if (agentBusy || queued.isNotEmpty()) onQueue(text, images.toList(), files.toList()) else onSend(text, images.toList(), files.toList())
         input.clearText()
         images.clear()
@@ -1268,9 +1246,8 @@ private fun Composer(
             modifier = Modifier
                 .widthIn(max = ContentMaxWidth)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
                 .background(Palette.Card)
-                .border(1.dp, Palette.Border, RoundedCornerShape(20.dp)),
+                .border(1.dp, if (input.text.isNotBlank()) Palette.Accent else Palette.Border, RectangleShape),
         ) {
             if (slashMatches.isNotEmpty()) {
                 SlashMenu(slashMatches, highlighted = highlighted, onPick = ::pickCommand)
@@ -1302,9 +1279,7 @@ private fun Composer(
                 state = input,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = Palette.Text),
                 cursorBrush = SolidColor(Palette.Accent),
-                // A text area: three lines tall from the start so it never jumps while typing,
-                // growing to eight, then scrolling inside instead of pushing the chat away.
-                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
+                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 5),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
@@ -1386,9 +1361,13 @@ private fun Composer(
                     tint = Palette.TextDim,
                     size = 38,
                 )
+                BareIconButton(TermFoldIcons.Terminal, stringResource(R.string.acp_commands), {
+                    input.setTextAndPlaceCursorAtEnd(if (typed == "/") "" else "/$typed")
+                    dismissedFor = null
+                }, tint = if (slashMatches.isEmpty()) Palette.TextDim else Palette.Accent)
                 Spacer(Modifier.weight(1f))
                 if (settings.isNotEmpty()) {
-                    SettingsButton(agentId, settings, onChangeSetting)
+                    Box(Modifier.weight(4f), contentAlignment = Alignment.CenterEnd) { SettingsButton(agentId, settings, onChangeSetting) }
                     Spacer(Modifier.width(4.dp))
                 }
                 // While the agent works: Stop, and beside it Send, which queues the message.
@@ -1396,8 +1375,7 @@ private fun Composer(
                     Box(
                         modifier = Modifier
                             .padding(start = 4.dp)
-                            .size(36.dp)
-                            .clip(CircleShape)
+                            .size(42.dp)
                             .background(Palette.CardPressed)
                             .clickable(onClick = onCancel),
                         contentAlignment = Alignment.Center,
@@ -1409,8 +1387,7 @@ private fun Composer(
                     Box(
                         modifier = Modifier
                             .padding(start = 6.dp)
-                            .size(36.dp)
-                            .clip(CircleShape)
+                            .size(42.dp)
                             .background(if (canSend) Palette.Accent else Palette.CardPressed)
                             .clickable(enabled = canSend) { send() },
                         contentAlignment = Alignment.Center,
@@ -1431,7 +1408,7 @@ private fun Composer(
         AlertDialog(
             onDismissRequest = { preview = null },
             containerColor = Palette.Card,
-            shape = RoundedCornerShape(20.dp),
+            shape = RectangleShape,
             title = {
                 Text(file.name, style = MaterialTheme.typography.titleMedium.copy(fontFamily = Mono), color = Palette.Text)
             },
@@ -1451,7 +1428,6 @@ private fun Composer(
                     style = MaterialTheme.typography.labelLarge,
                     color = Palette.Accent,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
                         .clickable { preview = null }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
@@ -1483,7 +1459,6 @@ private fun QueuedList(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp)
-                            .clip(RoundedCornerShape(12.dp))
                             .background(Palette.Bg)
                             .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1514,7 +1489,6 @@ private fun QueuedList(
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                             color = Palette.Accent,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { onSteer(item.id) }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         )
@@ -1582,7 +1556,7 @@ private fun SettingsButton(
     /** The setting whose full list is open, by id; null shows the overview. */
     var page by remember { mutableStateOf<String?>(null) }
     var recent by remember(agentId) { mutableStateOf(recentModels(context, agentId)) }
-    val ordered = settings.sortedBy(::settingRank)
+    val ordered = remember(settings) { settings.sortedBy(::settingRank) }
     val summary = listOfNotNull(
         settings.firstOrNull { it.category == "model" }?.currentLabel,
         settings.firstOrNull { it.category == "thought_level" }?.currentLabel,
@@ -1604,7 +1578,6 @@ private fun SettingsButton(
             modifier = Modifier
                 .padding(vertical = 2.dp)
                 .height(36.dp)
-                .clip(RoundedCornerShape(12.dp))
                 .clickable { open = true }
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1632,7 +1605,7 @@ private fun SettingsButton(
             expanded = open,
             onDismissRequest = { open = false; page = null; query = "" },
             containerColor = Palette.Card,
-            shape = RoundedCornerShape(16.dp),
+            shape = RectangleShape,
             modifier = Modifier
                 .widthIn(min = 300.dp, max = 400.dp)
                 .heightIn(max = 520.dp),
@@ -1808,7 +1781,6 @@ private fun ChoiceChips(
                 color = if (selected) Palette.OnAccent else Palette.TextDim,
                 maxLines = 1,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
                     .background(if (selected) Palette.Accent else Palette.Bg)
                     .clickable { onPick(choice.value) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1823,7 +1795,6 @@ private fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
             .background(Palette.Bg)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1965,7 +1936,6 @@ private fun SlashMenu(matches: List<AcpCommand>, highlighted: Int, onPick: (AcpC
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
                     .background(if (active) Palette.CardPressed else Color.Transparent)
                     .clickable { onPick(command) }
                     .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -2018,14 +1988,13 @@ private fun PastSessionsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Palette.Card,
-        shape = RoundedCornerShape(20.dp),
+        shape = RectangleShape,
         title = { Text(stringResource(R.string.acp_history_title), style = MaterialTheme.typography.titleMedium, color = Palette.Text) },
         text = {
             Column(Modifier.heightIn(max = 520.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
                         .background(Palette.Bg)
                         .clickable { client.startNewSession(); onDismiss() }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -2066,7 +2035,6 @@ private fun PastSessionsDialog(
                                 modifier = Modifier
                                     .animateItem()
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
                                     .background(if (asking) Palette.Pink.copy(alpha = 0.08f) else Color.Transparent)
                                     .clickable(enabled = !current && !asking) { client.openPastSession(past.sessionId); onDismiss() }
                                     .padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
@@ -2074,7 +2042,7 @@ private fun PastSessionsDialog(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = if (asking) stringResource(R.string.acp_history_delete_confirm) else past.title.ifBlank { stringResource(R.string.acp_history_untitled) },
+                                        text = if (asking) stringResource(R.string.acp_hide_confirm) else past.title.ifBlank { stringResource(R.string.acp_history_untitled) },
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
                                         color = when {
                                             asking -> Palette.Pink
@@ -2101,25 +2069,24 @@ private fun PastSessionsDialog(
                                         stringResource(R.string.action_cancel),
                                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                                         color = Palette.TextDim,
-                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { confirming = null }.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.clip(RectangleShape).clickable { confirming = null }.padding(horizontal = 10.dp, vertical = 8.dp),
                                     )
                                     Text(
-                                        stringResource(R.string.files_delete),
+                                        stringResource(R.string.acp_hide),
                                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                                         color = Palette.Pink,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
                                             .clickable {
                                                 confirming = null
                                                 sessions = sessions?.filterNot { it.sessionId == past.sessionId }
-                                                scope.launch { client.deletePastSession(past.sessionId) }
+                                                scope.launch { client.hidePastSession(past.sessionId) }
                                             }
                                             .padding(horizontal = 10.dp, vertical = 8.dp),
                                     )
                                 } else if (!current) {
                                     BareIconButton(
-                                        icon = TermFoldIcons.Trash,
-                                        contentDescription = stringResource(R.string.files_delete),
+                                        icon = TermFoldIcons.Close,
+                                        contentDescription = stringResource(R.string.acp_hide),
                                         onClick = { confirming = past.sessionId },
                                         tint = Palette.TextFaint,
                                         size = 36,
@@ -2141,7 +2108,6 @@ private fun SessionSearch(query: String, onQuery: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(40.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(Palette.Bg)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -26,9 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Box
@@ -107,7 +105,10 @@ class MainActivity : TermFoldActivity() {
     private val viewModel: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         // Creating the channels while on screen is what makes Android 13+ ask for the
         // notification permission.
@@ -349,6 +350,22 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
         ShellState.READY, ShellState.UNSUPPORTED -> Unit
     }
 
+    val tourPrefs = remember { context.getSharedPreferences("termfold_prefs", android.content.Context.MODE_PRIVATE) }
+    var showTour by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(context is MainActivity && !tourPrefs.getBoolean("tour_seen", false))
+    }
+    if (showTour && shell.state == ShellState.READY) {
+        com.termfold.app.ui.screens.SetupTour { create ->
+            tourPrefs.edit().putBoolean("tour_seen", true).apply()
+            showTour = false
+            if (create) {
+                destination = Destination.Tabs
+                tab = NavTab.FOLDERS
+                newProject = true
+            }
+        }
+    }
+
     val windowWidth = currentWindowWidth()
     // Animations are slightly slower on a tablet, where surfaces are bigger and travel further.
     androidx.compose.runtime.SideEffect { Motion.configure(windowWidth.isWide) }
@@ -446,6 +463,7 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
                                 NavTab.FILES -> FileManagerScreen(wide = windowWidth.isWide)
 
                                 NavTab.SETTINGS -> SettingsScreen(
+                                    onShowTour = { showTour = true },
                                     shellState = shell.state,
                                     folderCount = data.folders.size,
                                     sessionCount = data.folders.sumOf { it.sessions.size },
@@ -528,9 +546,11 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
                         TerminalScreen(
                             folder = folder,
                             sessionId = session.id,
-                            sessionName = session.name,
-                            initialCommand = session.command,
-                            wide = windowWidth.isWide,
+                            onNewShell = {
+                                val names = folder.sessions.map { it.name }.toSet()
+                                val number = generateSequence(2) { it + 1 }.first { "Shell $it" !in names }
+                                viewModel.addSession(folder.id, "Shell $number", "")
+                            },
                             modifier = Modifier.windowInsetsPadding(
                                 WindowInsets.safeDrawing.only(
                                     WindowInsetsSides.Top + WindowInsetsSides.End
@@ -574,7 +594,7 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.BorderSoft))
-                        Box(Modifier.width(4.dp).height(36.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Border))
+                        Box(Modifier.width(4.dp).height(36.dp).background(Palette.Border))
                     }
                     PreviewPane(
                         state = preview,
@@ -877,7 +897,6 @@ private fun NewSessionDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
                                         .background(if (active) Palette.CardPressed else Color.Transparent)
                                         .clickable {
                                             selectedAgent = entry

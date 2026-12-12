@@ -8,8 +8,8 @@ license. Where a license requires the corresponding source to be available, it i
 
 | Component | Version | License | Source |
 | --- | --- | --- | --- |
-| PRoot (Termux build): `libproot.so`, `libproot-loader.so` | 5.1.107.92 | GPL-2.0 | [termux/proot](https://github.com/termux/proot), packaging in [termux/termux-packages](https://github.com/termux/termux-packages/tree/master/packages/proot) |
-| talloc: `libtalloc.so` | 2.4.3 | LGPL-3.0-or-later | [samba.org/ftp/talloc](https://www.samba.org/ftp/talloc/), packaging in [termux/termux-packages](https://github.com/termux/termux-packages/tree/master/packages/libtalloc) |
+| PRoot (Termux build): `libproot.so`, `libproot-loader.so` | 5.1.107.105 | GPL-2.0 | [termux/proot](https://github.com/termux/proot), packaging in [termux/termux-packages](https://github.com/termux/termux-packages/tree/master/packages/proot) |
+| talloc: `libtalloc.so` | 2.5.0 | LGPL-3.0-or-later | [samba.org/ftp/talloc](https://www.samba.org/ftp/talloc/), packaging in [termux/termux-packages](https://github.com/termux/termux-packages/tree/master/packages/libtalloc) |
 | libandroid-shmem: `libandroid-shmem.so` | 0.7 | BSD-3-Clause | [termux/libandroid-shmem](https://github.com/termux/libandroid-shmem) |
 
 These are the unmodified Termux builds, taken from the packages at

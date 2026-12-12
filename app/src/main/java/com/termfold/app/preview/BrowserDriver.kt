@@ -114,7 +114,7 @@ class BrowserDriver(
     // ---- Reading -----------------------------------------------------------------------------
 
     /** The visible elements of the last snapshot, to show only what changed on request. */
-    private var lastSnapshot: Pair<String, List<String>>? = null
+    private val snapshots = BrowserSnapshots()
 
     private var lastShotHash = 0L
     private var lastShotPath: String? = null
@@ -128,90 +128,19 @@ class BrowserDriver(
         val scope = args.optString("scope").trim()
         val options = JSONObject()
         if (scope.isNotEmpty()) {
-            options.put("scope", if (scope.all(Char::isDigit)) JSONObject().put("ref", scope.toInt()) else JSONObject().put("selector", scope))
+            options.put("scope", scope.toIntOrNull()?.let { JSONObject().put("ref", it) } ?: JSONObject().put("selector", scope))
         }
         val data = call("snapshot($options)") ?: return err("The page could not be read.")
         if (data.has("error")) return err("Nothing on the page matches scope \"$scope\".")
-        val items = data.optJSONArray("items") ?: JSONArray()
-        val find = args.optString("find").trim().lowercase()
-        val all = args.optBoolean("all", false)
-        val links = args.optBoolean("links", false)
-        val changed = args.optBoolean("changed", false)
-
-        fun line(o: JSONObject, withHref: Boolean, marker: Boolean): String {
-            val sb = StringBuilder()
-            sb.append('[').append(o.optInt("ref")).append("] ").append(o.optString("role"))
-            val name = o.optString("name").take(80)
-            if (name.isNotEmpty()) sb.append(" \"").append(name).append('"')
-            if (o.has("value")) sb.append(" = \"").append(o.optString("value").take(60)).append('"')
-            if (o.has("checked")) sb.append(if (o.optBoolean("checked")) " (checked)" else " (unchecked)")
-            if (o.optBoolean("disabled")) sb.append(" (disabled)")
-            if (withHref && o.has("href")) sb.append(" → ").append(o.optString("href").take(120))
-            if (marker && !o.optBoolean("visible")) sb.append(" ↓")
-            return sb.toString()
-        }
-
-        val objects = (0 until items.length()).map { items.getJSONObject(it) }
-        val header = StringBuilder()
-        header.append("Page: ").append(data.optString("title").ifBlank { "(untitled)" }).append('\n')
-        header.append("URL: ").append(data.optString("url")).append('\n')
-        header.append("Scrolled ").append(data.optInt("scrollY")).append(" of ").append(data.optInt("scrollHeight"))
-            .append(" (view ").append(data.optInt("viewHeight")).append(")\n")
-
-        // The complete list goes to a file; the answer below is the short version of it.
-        val full = StringBuilder(header).append("Elements:\n")
-        objects.forEach { full.append(line(it, withHref = true, marker = true)).append('\n') }
-        val path = runCatching {
-            val dir = File(ShellPaths.rootfsDir(context), SNAPSHOT_DIR.trimStart('/')).apply { mkdirs() }
-            File(dir, "snapshot.txt").writeText(full.toString())
-            "$SNAPSHOT_DIR/snapshot.txt"
-        }.getOrNull()
-
-        val visible = objects.filter { it.optBoolean("visible") }
-        val visibleLines = visible.map { line(it, withHref = false, marker = false) }
-        val previous = lastSnapshot?.takeIf { it.first == data.optString("url") }?.second
-        lastSnapshot = data.optString("url") to visibleLines
-
-        val sb = StringBuilder(header)
-        var hidden = 0
-        if (changed && previous != null) {
-            val added = visibleLines.filter { it !in previous.toSet() }
-            val removed = previous.filter { it !in visibleLines.toSet() }
-            if (added.isEmpty() && removed.isEmpty()) {
-                sb.append("No change in the ${visibleLines.size} elements on screen.\n")
-            } else {
-                sb.append("Changed since the last snapshot (").append(visibleLines.size).append(" on screen):\n")
-                added.take(40).forEach { sb.append("+ ").append(it).append('\n') }
-                removed.take(40).forEach { sb.append("- ").append(it).append('\n') }
-            }
-        } else {
-            val shown: List<JSONObject> = when {
-                find.isNotEmpty() -> objects.filter {
-                    (it.optString("name") + " " + it.optString("role") + " " + it.optString("value") + " " + it.optString("href"))
-                        .lowercase().contains(find)
-                }.also { hidden = (it.size - 40).coerceAtLeast(0) }.take(40)
-                all -> objects
-                else -> visible.take(SNAPSHOT_LIMIT).also { hidden = objects.size - it.size }
-            }
-            if (find.isEmpty() && scope.isEmpty() && !all) {
-                val heads = data.optJSONArray("headings") ?: JSONArray()
-                if (heads.length() > 0) {
-                    sb.append("Headings: ").append((0 until minOf(heads.length(), 6)).joinToString(" | ") { heads.getString(it).take(60) }).append('\n')
-                }
-            }
-            if (find.isNotEmpty()) sb.append("Elements matching \"").append(find).append("\":\n")
-            else sb.append("Elements (use the number with click, fill, select, check, hover, scroll):\n")
-            shown.forEach { sb.append(line(it, withHref = links || find.isNotEmpty(), marker = all || find.isNotEmpty())).append('\n') }
-            if (shown.isEmpty()) sb.append(if (find.isNotEmpty()) "  (nothing matches)\n" else "  (no buttons, links or fields)\n")
-        }
-        if (hidden > 0) {
-            sb.append("+ $hidden more (off screen or over the limit): ask for all, find \"text\", scope a part of the page")
-            if (path != null) sb.append(", or search the full list: grep -i word $path")
-            sb.append('\n')
-        }
         val errors = ui.consoleErrorsSince(0)
-        if (errors > 0) sb.append("Console: $errors error(s). Run console to read them.\n")
-        return ok(sb.toString().trimEnd())
+        return withContext(Dispatchers.IO) {
+            val result = snapshots.render(data, args, errors) { full ->
+                val dir = File(ShellPaths.rootfsDir(context), SNAPSHOT_DIR.trimStart('/')).apply { mkdirs() }
+                File(dir, "snapshot.txt").writeText(full)
+                "$SNAPSHOT_DIR/snapshot.txt"
+            }
+            ok(result)
+        }
     }
 
     private suspend fun text(args: JSONObject): JSONObject {
@@ -237,6 +166,7 @@ class BrowserDriver(
     private suspend fun click(args: JSONObject): JSONObject {
         val before = ui.consoleSize()
         val (x, y, target) = locate(args) ?: return notFound(args)
+        if (target?.optBoolean("covered") == true) return err("Target covered. Scroll or dismiss the overlay first.")
         if (target?.optBoolean("disabled") == true) return err("${describe(target)} is disabled.")
         ui.moveCursor(x, y, "Click" + (target?.let { " · " + it.optString("name").take(24) } ?: ""))
         tap(x, y)
@@ -333,12 +263,15 @@ class BrowserDriver(
         val want = if (args.has("checked")) args.optBoolean("checked") else true
         val state = call("state(${spec(args)})")
         if (state == null || state.has("error")) return notFound(args)
+        if (!state.has("checked")) return err("Choose a checkbox, radio or switch.")
         if (state.optBoolean("checked") == want) return ok("${describe(state)} is already ${if (want) "checked" else "unchecked"}.")
         return click(args).also {
             if (it.has("error")) return it
         }.let {
             val after = call("state(${spec(args)})")
-            ok("${describe(state)} is now ${if (after?.optBoolean("checked") == true) "checked" else "unchecked"}. " + pageLine())
+            if (after == null || !after.has("checked") || after.optBoolean("checked") != want)
+                return err("Could not confirm ${describe(state)}. Run snapshot to verify.")
+            ok("${describe(state)} is now ${if (want) "checked" else "unchecked"}. " + pageLine())
         }
     }
 
@@ -379,7 +312,7 @@ class BrowserDriver(
         val timeout = (args.optDouble("timeout", 10.0) * 1000).toLong().coerceIn(500, 60_000)
         val until = SystemClock.uptimeMillis() + timeout
         val what = when {
-            args.has("text") -> "the text \"${args.optString("text")}\""
+            args.has("text") -> "a unique control with text \"${args.optString("text")}\""
             args.has("selector") -> "\"${args.optString("selector")}\""
             else -> "the page to load"
         }
@@ -596,7 +529,8 @@ class BrowserDriver(
         if (point.has("error")) return null
         delay(60)
         // Scrolling it into view may have moved it; measure again once it has settled.
-        val settled = call("point(${spec(args)})") ?: point
+        val settled = call("point(${spec(args)})") ?: return null
+        if (settled.has("error") || settled.optInt("ref") != point.optInt("ref")) return null
         val (x, y) = toPx(settled)
         return Located(x, y, settled)
     }
@@ -635,7 +569,7 @@ class BrowserDriver(
         "No element matches " + when {
             args.has("ref") -> "[${args.optInt("ref")}]. The page may have changed; run snapshot again."
             args.has("selector") -> "the selector \"${args.optString("selector")}\"."
-            args.has("text") -> "the text \"${args.optString("text")}\"."
+            args.has("text") -> "a unique control with text \"${args.optString("text")}\"."
             else -> "that. Give ref, text or selector."
         },
     )
@@ -724,18 +658,27 @@ class BrowserDriver(
     private companion object {
         const val TEMP_SHOTS = "/tmp/termfold-screenshots"
         const val SNAPSHOT_DIR = "/tmp/termfold-browser"
-        const val SNAPSHOT_LIMIT = 60
         const val KEEP_TEMP_SHOTS = 100
 
         /** Installed once per page; finds, describes and numbers what a person could interact with. */
         val HELPER = """
 if(!window.__tf)window.__tf=(function(){
-var next=1;
-function visible(el){var r=el.getBoundingClientRect();if(r.width<1||r.height<1)return false;var s=getComputedStyle(el);return s.visibility!=='hidden'&&s.display!=='none'&&parseFloat(s.opacity||'1')>0.02;}
+let next=1;
+const ids=new WeakMap(), nodes=new Map(), pageId=String(performance.timeOrigin||Date.now());
+function visible(el){
+ if(!el||el.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
+ if(el.checkVisibility&&!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))return false;
+ const r=el.getBoundingClientRect();
+ if(r.width<1||r.height<1)return false;
+ if(el.checkVisibility)return true;
+ const s=getComputedStyle(el);
+ return s.visibility!=='hidden'&&s.display!=='none'&&parseFloat(s.opacity||'1')>0.02;
+}
 function clean(t){return (t||'').replace(/\s+/g,' ').trim();}
-function name(el){var n=el.getAttribute('aria-label')||'';
-if(!n&&el.labels&&el.labels.length)n=el.labels[0].innerText;
-if(!n&&el.getAttribute('aria-labelledby')){var l=document.getElementById(el.getAttribute('aria-labelledby'));if(l)n=l.innerText;}
+function name(el){
+ const labels=clean(el.getAttribute('aria-labelledby')).split(' ').filter(Boolean);
+ let n=clean(labels.map(id=>document.getElementById(id)?.textContent).join(' '))||clean(el.getAttribute('aria-label'));
+ if(!n&&el.labels)n=clean(Array.from(el.labels,l=>l.innerText).join(' '));
 if(!n)n=el.getAttribute('placeholder')||el.getAttribute('alt')||el.getAttribute('title')||'';
 var t=el.tagName;
 if(!n&&t!=='INPUT'&&t!=='TEXTAREA'&&t!=='SELECT')n=el.innerText||el.textContent;
@@ -748,26 +691,52 @@ if(t==='a')return 'link';if(t==='button'||t==='summary')return 'button';if(t==='
 if(t==='input'){var y=(el.type||'text').toLowerCase();if(y==='checkbox'||y==='radio')return y;if(/^(submit|button|reset|image)$/.test(y))return 'button';if(y==='range')return 'slider';if(y==='file')return 'file';return y==='text'?'textbox':'textbox:'+y;}
 if(el.isContentEditable)return 'textbox';return 'clickable';}
 var SEL='a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=switch],[role=option],[role=combobox],[role=textbox],[role=slider],[contenteditable=""],[contenteditable=true],[onclick],[tabindex]:not([tabindex="-1"])';
-function ref(el){if(!el.dataset.tfRef){while(document.querySelector('[data-tf-ref="'+next+'"]'))next++;el.dataset.tfRef=String(next++);}return +el.dataset.tfRef;}
+function ref(el){
+ if(!ids.has(el))ids.set(el,next++);
+ const id=ids.get(el);
+ nodes.set(id,el);
+ return id;
+}
+function disabled(el){return el.matches(':disabled')||!!el.closest('[aria-disabled=true]');}
+function onscreen(r,v){
+ return r.right>v.offsetLeft&&r.left<v.offsetLeft+v.width&&r.bottom>v.offsetTop&&r.top<v.offsetTop+v.height;
+}
 function describe(el){return {ref:ref(el),role:role(el),name:name(el)};}
-function snapshot(o){o=o||{};var root=document;if(o.scope){root=find(o.scope);if(!root)return {error:'scope not found'};}var out=[];var els=root.querySelectorAll(SEL);
-for(var i=0;i<els.length&&out.length<400;i++){var el=els[i];if(!visible(el)||el.closest('[aria-hidden=true]'))continue;
+function snapshot(o){o=o||{};var root=document;if(o.scope){root=find(o.scope);if(!root)return {error:'scope not found'};}const out=[],v=vv(),els=root.querySelectorAll(SEL);
+for(const [id,node] of nodes)if(!node.isConnected)nodes.delete(id);
+for(const el of els){if(!visible(el))continue;
 var r=el.getBoundingClientRect();var it=describe(el);
-if(el.tagName==='SELECT'){var o=el.options[el.selectedIndex];it.value=o?clean(o.text):'';}
-else if(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&it.role.indexOf('textbox')===0)){it.value=el.type==='password'?(el.value?'****':''):String(el.value).slice(0,80);}
+if(el.tagName==='SELECT'){it.value=Array.from(el.selectedOptions,opt=>clean(opt.text)).join(', ').slice(0,80);}
+else if(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&!['file','checkbox','radio','submit','reset','button','image','hidden'].includes(el.type))){it.value=el.type==='password'?(el.value?'****':''):String(el.value).slice(0,80);}
 if(el.type==='checkbox'||el.type==='radio')it.checked=!!el.checked;
 if(el.getAttribute('aria-checked'))it.checked=el.getAttribute('aria-checked')==='true';
-if(el.disabled||el.getAttribute('aria-disabled')==='true')it.disabled=true;
+if(disabled(el))it.disabled=true;
+if(el.readOnly||el.getAttribute('aria-readonly')==='true')it.readonly=true;
+if(el.hasAttribute('aria-expanded'))it.expanded=el.getAttribute('aria-expanded')==='true';
+if(el.getAttribute('aria-selected')==='true')it.selected=true;
 if(el.tagName==='A')it.href=el.getAttribute('href');
-it.visible=r.bottom>0&&r.top<innerHeight;out.push(it);}
-var heads=[];document.querySelectorAll('h1,h2,h3').forEach(function(h){if(heads.length<25&&visible(h))heads.push(h.tagName.toLowerCase()+': '+clean(h.innerText).slice(0,100));});
+it.visible=onscreen(r,v);out.push(it);}
+var heads=[];root.querySelectorAll('h1,h2,h3').forEach(function(h){if(heads.length<5&&visible(h)&&onscreen(h.getBoundingClientRect(),v))heads.push(h.tagName.toLowerCase()+': '+clean(h.innerText).slice(0,100));});
 var se=document.scrollingElement||document.documentElement;
-return {title:document.title,url:location.href,scrollY:Math.round(se.scrollTop),scrollHeight:se.scrollHeight,viewHeight:innerHeight,headings:heads,items:out};}
-function find(a){if(a.ref!=null){var e=document.querySelector('[data-tf-ref="'+a.ref+'"]');if(e)return e;}
-if(a.selector){try{var e2=document.querySelector(a.selector);if(e2)return e2;}catch(x){}}
-if(a.text){var q=String(a.text).toLowerCase(),els=document.querySelectorAll(SEL),best=null;
-for(var i=0;i<els.length;i++){if(!visible(els[i]))continue;var n=name(els[i]).toLowerCase();if(n===q)return els[i];if(!best&&n.indexOf(q)>=0)best=els[i];}
-if(best)return best;
+return {document:pageId,title:document.title,url:location.href,scrollY:Math.round(se.scrollTop),scrollHeight:se.scrollHeight,viewHeight:innerHeight,headings:heads,items:out};}
+function find(a){
+ if(a.ref!=null){const node=nodes.get(Number(a.ref));return node?.isConnected&&visible(node)?node:null;}
+ if(a.selector){try{return Array.from(document.querySelectorAll(a.selector)).find(visible)||null;}catch{return null;}}
+ if(a.text){
+ const q=clean(a.text).toLowerCase(),els=document.querySelectorAll(SEL);
+ if(!q)return null;
+ const exact=[],partial=[];
+ for(const el of els){
+  if(!visible(el))continue;
+  const n=name(el).toLowerCase();
+  if(n===q)exact.push(el);else if(n.includes(q))partial.push(el);
+ }
+ const matches=exact.length?exact:partial;
+ if(matches.length===1)return matches[0];
+ if(matches.length>1){
+  const screen=matches.filter(el=>onscreen(el.getBoundingClientRect(),vv()));
+  return screen.length===1?screen[0]:null;
+ }
 var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),nd;
 while((nd=w.nextNode())){if(nd.nodeValue.toLowerCase().indexOf(q)>=0&&nd.parentElement&&visible(nd.parentElement))return nd.parentElement;}}
 return null;}
@@ -776,25 +745,31 @@ function point(a){var el=find(a);if(!el)return {error:'not found'};
 el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
 var r=el.getBoundingClientRect(),v=vv(),d=describe(el);
 d.x=r.left+r.width/2-v.offsetLeft;d.y=r.top+r.height/2-v.offsetTop;d.vw=v.width;d.vh=v.height;
-d.type=el.type||'';d.disabled=!!el.disabled||el.getAttribute('aria-disabled')==='true';return d;}
+d.type=el.type||'';d.disabled=disabled(el);
+const hit=document.elementFromPoint(d.x+v.offsetLeft,d.y+v.offsetTop);
+d.covered=!hit||!el.contains(hit);
+return d;}
 function viewport(){var v=vv();return {vw:v.width,vh:v.height};}
 function fill(a){var el=find(a);if(!el)return {error:'not found'};
-el.focus();var f=el.tagName==='INPUT'||el.tagName==='TEXTAREA';
-if(f){try{el.select();}catch(x){}}else if(el.isContentEditable){var s=getSelection(),g=document.createRange();g.selectNodeContents(el);s.removeAllRanges();s.addRange(g);}
-var ok=false;try{ok=a.text===''?document.execCommand('delete'):document.execCommand('insertText',false,a.text);}catch(x){}
-if(!ok||(f&&el.value!==a.text)){if(f){var p=el.tagName==='INPUT'?HTMLInputElement.prototype:HTMLTextAreaElement.prototype;
-Object.getOwnPropertyDescriptor(p,'value').set.call(el,a.text);el.dispatchEvent(new Event('input',{bubbles:true}));}
-else if(el.isContentEditable){el.textContent=a.text;el.dispatchEvent(new Event('input',{bubbles:true}));}}
+const f=el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&!['checkbox','radio','button','image','file','submit','reset','hidden'].includes(el.type));
+if((!f&&!el.isContentEditable)||disabled(el)||el.readOnly||el.getAttribute('aria-readonly')==='true')return {error:'Field is not editable.'};
+el.focus();
+if(f){
+ const proto=el.tagName==='INPUT'?HTMLInputElement.prototype:HTMLTextAreaElement.prototype;
+ Object.getOwnPropertyDescriptor(proto,'value').set.call(el,a.text);
+}else el.textContent=a.text;
+el.dispatchEvent(new Event('input',{bubbles:true}));
+if(f&&el.value!==a.text)return {error:'Field rejected or changed the supplied value.'};
 el.dispatchEvent(new Event('change',{bubbles:true}));
 var d=describe(el);d.password=el.type==='password';d.value=d.password?'':String(f?el.value:clean(el.innerText)).slice(0,120);return d;}
-function select(a){var el=find(a);if(!el)return {error:'not found'};if(el.tagName!=='SELECT')return {error:'That element is not a dropdown (select). Click it and pick the option instead.'};
+function select(a){var el=find(a);if(!el)return {error:'not found'};if(disabled(el))return {error:'Dropdown disabled.'};if(el.tagName!=='SELECT')return {error:'That element is not a dropdown (select). Click it and pick the option instead.'};
 var v=String(a.value).toLowerCase(),hit=null,i;
 for(i=0;i<el.options.length;i++){var o=el.options[i];if(o.value.toLowerCase()===v||clean(o.text).toLowerCase()===v){hit=o;break;}}
 if(!hit)for(i=0;i<el.options.length;i++){if(clean(el.options[i].text).toLowerCase().indexOf(v)>=0){hit=el.options[i];break;}}
 if(!hit)return {error:'No option matches "'+a.value+'".',options:[].map.call(el.options,function(o){return clean(o.text);}).slice(0,50)};
-el.value=hit.value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
+if(disabled(hit))return {error:'Option disabled.'};el.selectedIndex=hit.index;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
 var d=describe(el);d.value=clean(hit.text);return d;}
-function state(a){var el=find(a);if(!el)return {error:'not found'};var d=describe(el);d.checked=(el.type==='checkbox'||el.type==='radio')?!!el.checked:el.getAttribute('aria-checked')==='true';return d;}
+function state(a){var el=find(a);if(!el)return {error:'not found'};var d=describe(el);if(el.type==='checkbox'||el.type==='radio')d.checked=!!el.checked;else if(el.hasAttribute('aria-checked'))d.checked=el.getAttribute('aria-checked')==='true';return d;}
 function hover(a){var el=find(a);if(!el)return {error:'not found'};['pointerover','pointerenter','mouseover','mouseenter','mousemove'].forEach(function(t){el.dispatchEvent(new MouseEvent(t,{bubbles:t.indexOf('enter')<0}));});return describe(el);}
 function pos(){var se=document.scrollingElement||document.documentElement;return {scrollY:Math.round(se.scrollTop),scrollHeight:se.scrollHeight,viewHeight:innerHeight};}
 function text(o){o=o||{};var root=o.selector?document.querySelector(o.selector):document.body;if(!root)return {error:'not found'};var t=root.innerText||'';var max=o.max||8000;return {title:document.title,url:location.href,text:t.length>max?t.slice(0,max)+'\n...(cut at '+max+' of '+t.length+' characters; pass a selector or a larger max)':t};}

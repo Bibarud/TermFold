@@ -106,6 +106,7 @@ object ShellRuntime {
      */
     internal fun finishImage(context: Context, rootfs: File, abi: String) {
         postInstall(context, rootfs)
+        DebianMirror.install(context, rootfs)
         fixGroupDatabase(rootfs)
         GuestCompat.install(context, rootfs, abi)
         ShellSetup.install(context, rootfs)
@@ -192,30 +193,33 @@ object ShellRuntime {
      * Called before every session as well as at provisioning, because a tablet moves between
      * networks and a resolver captured once at install time goes stale.
      */
+    @Synchronized
     internal fun writeHostFiles(context: Context) {
-        val servers = mutableListOf<String>()
-        runCatching {
+        val addresses = runCatching {
             val cm = context.getSystemService(ConnectivityManager::class.java)
-            cm?.activeNetwork?.let { network ->
-                cm.getLinkProperties(network)?.dnsServers?.forEach { address ->
-                    // IPv6 resolvers are skipped: they are often unreachable from the guest
-                    // (the emulator's fec0::3, link-local ones carrying a %scope glibc cannot
-                    // parse), and glibc tries them in order, so one listed first stalls or fails
-                    // every lookup with "Temporary failure resolving".
-                    if (address is java.net.Inet4Address) address.hostAddress?.let { servers += it }
-                }
-            }
-        }
-        // Public fallbacks after the network's own; glibc only reads the first three.
-        listOf("8.8.8.8", "1.1.1.1").forEach { if (it !in servers) servers += it }
+            cm?.activeNetwork?.let { cm.getLinkProperties(it)?.dnsServers }
+        }.getOrNull().orEmpty()
+        refresh(ShellPaths.resolvConf(context), resolverConfig(addresses))
+        refresh(ShellPaths.hostsFile(context), "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n")
+    }
 
-        ShellPaths.resolvConf(context).writeText(
-            servers.take(3).joinToString("\n") { "nameserver $it" } +
-                "\noptions timeout:2 attempts:2\n"
-        )
-        ShellPaths.hostsFile(context).writeText(
-            "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n"
-        )
+    internal fun resolverConfig(addresses: List<java.net.InetAddress>): String {
+        // Prefer IPv4, but retain usable IPv6 resolvers on IPv6-only networks.
+        val servers = addresses.filterNot {
+            it.isAnyLocalAddress || it.isLinkLocalAddress || it.isMulticastAddress || it.isSiteLocalAddress && it is java.net.Inet6Address
+        }.sortedBy { it !is java.net.Inet4Address }.mapNotNull { it.hostAddress?.substringBefore('%') }
+        return (servers + listOf("8.8.8.8", "1.1.1.1")).distinct().take(3)
+            .joinToString("\n") { "nameserver $it" } + "\noptions timeout:2 attempts:2\n"
+    }
+
+    private fun refresh(file: File, content: String) {
+        if (file.isFile && file.readText() == content) return
+        val temp = File.createTempFile("host-", ".tmp", file.parentFile)
+        try {
+            temp.writeText(content)
+            java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { temp.delete() }
     }
 
     /**

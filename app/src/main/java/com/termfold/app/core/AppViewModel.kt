@@ -320,14 +320,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addSession(folderId: String, name: String, command: String, acpAgentId: String = "") {
+    fun addSession(folderId: String, name: String, command: String, acpAgentId: String = ""): String {
+        val sessionId = Ids.new()
         viewModelScope.launch {
             store.update { data ->
                 data.copy(
                     folders = data.folders.map { folder ->
                         if (folder.id != folderId) return@map folder
                         val session = Session(
-                            id = Ids.new(),
+                            id = sessionId,
                             name = name,
                             command = command,
                             tint = folder.sessions.size % 6,
@@ -338,6 +339,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+        return sessionId
     }
 
     fun removeSession(folderId: String, sessionId: String) {

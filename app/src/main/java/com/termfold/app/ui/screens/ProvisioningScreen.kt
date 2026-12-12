@@ -20,14 +20,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.termfold.app.R
@@ -85,14 +83,12 @@ fun ProvisioningScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
                     .background(Palette.Field),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(animated.coerceIn(0f, 1f))
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
                         .background(Palette.Accent),
                 )
             }
@@ -108,7 +104,6 @@ fun ProvisioningScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
                     .background(Palette.Card)
                     .padding(18.dp),
             ) {
@@ -133,7 +128,6 @@ fun ProvisioningScreen(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
                     .background(Palette.Accent)
                     .clickable(onClick = onRetry)
                     .padding(horizontal = 22.dp, vertical = 12.dp),
@@ -189,7 +183,6 @@ fun MigrationOfferScreen(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
                 .background(Palette.Card)
                 .padding(18.dp),
         ) {
@@ -236,7 +229,6 @@ fun MigrationOfferScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onLater)
                     .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
@@ -248,7 +240,6 @@ fun MigrationOfferScreen(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
                     .background(if (enough) Palette.Accent else Palette.Field)
                     .clickable(enabled = enough, onClick = onMigrate)
                     .padding(horizontal = 22.dp, vertical = 12.dp),

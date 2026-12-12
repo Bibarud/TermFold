@@ -11,6 +11,21 @@ import java.util.TimeZone
  * name as UTC, so the TZ handed to the guest must work either way.
  */
 class ProotCommandTest {
+    @Test fun projectEnvironment() {
+        val env = ProotCommand.guestEnvironment(cwd = "/root/projects/ledger")
+        assertEquals("/root/projects/ledger", env["PWD"])
+        assertEquals("root", env["LOGNAME"])
+        assertEquals(null, env["DEBIAN_FRONTEND"])
+    }
+
+    @Test fun networkResolvers() {
+        val v6 = java.net.InetAddress.getByName("2001:db8::1")
+        val v4 = java.net.InetAddress.getByName("192.0.2.1")
+        val config = ShellRuntime.resolverConfig(listOf(v6, v4, v4))
+        assertEquals("nameserver 192.0.2.1", config.lines().first())
+        assertEquals("nameserver ${v6.hostAddress}", config.lines()[1])
+    }
+
 
     @Test
     fun `positive offset without tzdata becomes an inverted POSIX string`() {

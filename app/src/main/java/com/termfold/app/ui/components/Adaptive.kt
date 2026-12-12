@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -89,7 +87,7 @@ fun NavRail(
             .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BrandMark(size = 30.dp)
+        BrandMark(size = 32.dp)
 
         Spacer(Modifier.height(32.dp))
 
@@ -116,14 +114,13 @@ private fun RailItem(tab: NavTab, active: Boolean, onClick: () -> Unit) {
         label = "railBackground",
     )
     val tint by animateColorAsState(
-        targetValue = if (active) Palette.Text else Palette.TextFaint,
+        targetValue = if (active) Palette.Accent else Palette.TextFaint,
         animationSpec = Motion.quick(),
         label = "railTint",
     )
     Column(
         modifier = Modifier
             .width(68.dp)
-            .clip(RoundedCornerShape(14.dp))
             .background(background)
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),

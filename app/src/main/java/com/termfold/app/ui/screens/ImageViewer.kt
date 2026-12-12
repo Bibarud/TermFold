@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +45,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
@@ -218,7 +216,6 @@ internal fun ImageViewer(file: File, onClose: () -> Unit, modifier: Modifier = M
                         color = Palette.Text,
                         modifier = Modifier
                             .padding(bottom = 10.dp)
-                            .clip(RoundedCornerShape(10.dp))
                             .background(Palette.CardPressed)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     )
@@ -226,7 +223,6 @@ internal fun ImageViewer(file: File, onClose: () -> Unit, modifier: Modifier = M
                 Row(
                     Modifier
                         .widthIn(max = 520.dp)
-                        .clip(RoundedCornerShape(16.dp))
                         .background(Palette.Card)
                         .padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -262,7 +258,6 @@ internal fun ImageViewer(file: File, onClose: () -> Unit, modifier: Modifier = M
 private fun ViewerAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
         Modifier
-            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

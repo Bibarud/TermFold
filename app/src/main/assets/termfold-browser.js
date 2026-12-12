@@ -52,31 +52,31 @@ function call(action, args) {
 
 // ---- Tools -------------------------------------------------------------------------------------
 
-const REF = { type: 'integer', description: 'Element number from browser_snapshot, e.g. 12.' };
-const TEXT_TARGET = { type: 'string', description: 'Visible text or label of the element, used when no ref is given.' };
-const SELECTOR = { type: 'string', description: 'CSS selector, used when no ref is given.' };
+const REF = { type: 'integer', minimum: 1 };
+const TEXT_TARGET = { type: 'string', minLength: 1 };
+const SELECTOR = { type: 'string', minLength: 1 };
 
 const TOOLS = [
-  { name: 'browser_open', action: 'open', description: 'Open a page in the TermFold browser the user can see: a URL, a local port like 5173 (localhost), or a project file path like ./index.html or /root/projects/app/index.html. Waits for it to load.', props: { url: { type: 'string', description: 'URL, port or file path.' } }, required: ['url'] },
-  { name: 'browser_snapshot', action: 'snapshot', description: 'Read the page: a short numbered list of the buttons, links and fields on screen. Use the numbers with the other tools. Use find to look for a control anywhere on the page, changed to see only what differs since the last snapshot, scope to read one part, all for everything. The full list is saved to /tmp/termfold-browser/snapshot.txt.', props: { find: { type: 'string', description: 'Only controls whose label, value or link contains this.' }, scope: { type: 'string', description: 'Element number or CSS selector: read only inside it.' }, changed: { type: 'boolean', description: 'Only what differs from the last snapshot.' }, all: { type: 'boolean', description: 'Include off-screen controls.' }, links: { type: 'boolean', description: 'Show link addresses.' } } },
-  { name: 'browser_outline', action: 'outline', description: 'List only the headings of the page: its shape for very few tokens.', props: {} },
-  { name: 'browser_click', action: 'click', description: 'Tap an element with a real touch (it is scrolled into view first). Give ref, or text, or selector, or x/y in CSS pixels.', props: { ref: REF, text: TEXT_TARGET, selector: SELECTOR, x: { type: 'number' }, y: { type: 'number' } } },
-  { name: 'browser_fill', action: 'fill', description: 'Replace the contents of a text field (input, textarea or editable element) with text. Set submit to press Enter afterwards. If it is a password on a real website, warn the user it passed through you and recommend changing it after use.', props: { ref: REF, selector: SELECTOR, text: { type: 'string', description: 'What to type.' }, submit: { type: 'boolean' } }, required: ['text'] },
-  { name: 'browser_type', action: 'type', description: 'Type text with real key presses into whatever is focused (after a click).', props: { text: { type: 'string' } }, required: ['text'] },
-  { name: 'browser_press', action: 'press', description: 'Press a key or combination: Enter, Tab, Escape, Backspace, ArrowDown, PageDown, Control+A, Shift+Tab...', props: { key: { type: 'string' } }, required: ['key'] },
-  { name: 'browser_select', action: 'select', description: 'Choose an option in a dropdown (select element) by its label or value.', props: { ref: REF, selector: SELECTOR, value: { type: 'string' } }, required: ['value'] },
-  { name: 'browser_check', action: 'check', description: 'Tick or untick a checkbox, radio button or switch.', props: { ref: REF, text: TEXT_TARGET, selector: SELECTOR, checked: { type: 'boolean', description: 'true to tick (default), false to untick.' } } },
-  { name: 'browser_hover', action: 'hover', description: 'Move the pointer over an element to show hover menus or tooltips.', props: { ref: REF, text: TEXT_TARGET, selector: SELECTOR } },
-  { name: 'browser_scroll', action: 'scroll', description: 'Scroll the page with a real swipe: direction up/down (amount in screens, default 0.8) or top/bottom; or give ref/text/selector to bring an element into view.', props: { direction: { type: 'string', enum: ['up', 'down', 'top', 'bottom'] }, amount: { type: 'number' }, ref: REF, text: TEXT_TARGET, selector: SELECTOR } },
-  { name: 'browser_wait', action: 'wait', description: 'Wait until some text or a CSS selector appears on the page (or the page finishes loading).', props: { text: { type: 'string' }, selector: SELECTOR, timeout: { type: 'number', description: 'Seconds, default 10.' } } },
-  { name: 'browser_screenshot', action: 'screenshot', description: 'Screenshot of what the browser shows (or of one element: give ref, text or selector). Not kept; set save only when the user wants it kept in the project. Set if_changed to skip it when the page looks the same as the last one.', props: { ref: REF, text: TEXT_TARGET, selector: SELECTOR, save: { type: 'boolean' }, if_changed: { type: 'boolean' } }, image: true },
-  { name: 'browser_text', action: 'text', description: 'Readable text of the page, or of one part with selector. Cut at max characters (default 8000).', props: { selector: SELECTOR, max: { type: 'number' } } },
-  { name: 'browser_console', action: 'console', description: 'Read the page console: errors, warnings and console.log output since the page loaded.', props: { errors_only: { type: 'boolean' } } },
-  { name: 'browser_network', action: 'network', description: 'List the requests the page made, with failures (HTTP 404/500, network errors) marked.', props: { failed_only: { type: 'boolean' } } },
-  { name: 'browser_eval', action: 'eval', description: 'Run JavaScript in the page and return the result (JSON). For reading state, localStorage, computed styles...', props: { script: { type: 'string' } }, required: ['script'] },
-  { name: 'browser_navigate', action: null, description: 'Go back, forward, or reload the page.', props: { action: { type: 'string', enum: ['back', 'forward', 'reload'] } }, required: ['action'] },
-  { name: 'browser_viewport', action: 'viewport', description: 'Lay the page out at phone width, desktop width, or fit to the pane, to check responsive design.', props: { mode: { type: 'string', enum: ['phone', 'desktop', 'fit'] } }, required: ['mode'] },
-  { name: 'browser_upload', action: 'upload', description: 'Choose a file from the Linux environment for a file field (<input type=file>).', props: { ref: REF, selector: SELECTOR, text: TEXT_TARGET, path: { type: 'string', description: 'File path, absolute or relative to the project.' } }, required: ['path'] },
+  { name: 'browser_open', action: 'open', description: 'Open URL, localhost port or project file.', props: { url: { type: 'string' } }, required: ['url'] },
+  { name: 'browser_snapshot', action: 'snapshot', description: 'Visible controls by ref. find searches all, scope limits to a ref/CSS subtree, changed returns deltas (+ new, ~ updated, - removed), all includes offscreen. Full list: /tmp/termfold-browser/snapshot.txt.', props: { find: { type: 'string' }, scope: { type: 'string' }, changed: { type: 'boolean' }, all: { type: 'boolean' }, links: { type: 'boolean' } } },
+  { name: 'browser_outline', action: 'outline', description: 'Page headings.', props: {} },
+  { name: 'browser_click', action: 'click', description: 'Tap by ref, unique text, CSS or CSS-pixel x/y.', props: { ref: REF, text: TEXT_TARGET, selector: SELECTOR, x: { type: 'number' }, y: { type: 'number' } } },
+  { name: 'browser_fill', action: 'fill', description: 'Replace field text by ref or selector. For real-site passwords warn the user and recommend changing it.', props: { ref: REF, selector: SELECTOR, text: { type: 'string' }, submit: { type: 'boolean' } }, required: ['text'] },
+  { name: 'browser_type', action: 'type', description: 'Type into focused control.', props: { text: { type: 'string' } }, required: ['text'] },
+  { name: 'browser_press', action: 'press', description: 'Key or chord, e.g. Enter, Control+A.', props: { key: { type: 'string' } }, required: ['key'] },
+  { name: 'browser_select', action: 'select', description: 'Select by label or value.', props: { ref: REF, selector: SELECTOR, value: { type: 'string' } }, required: ['value'] },
+  { name: 'browser_check', action: 'check', description: 'Set checkbox, radio or switch. Default checked.', props: { ref: REF, text: TEXT_TARGET, selector: SELECTOR, checked: { type: 'boolean' } } },
+  { name: 'browser_hover', action: 'hover', description: 'Hover target.', props: { ref: REF, text: TEXT_TARGET, selector: SELECTOR } },
+  { name: 'browser_scroll', action: 'scroll', description: 'Scroll by screens or to target.', props: { direction: { type: 'string', enum: ['up', 'down', 'top', 'bottom'] }, amount: { type: 'number' }, ref: REF, text: TEXT_TARGET, selector: SELECTOR } },
+  { name: 'browser_wait', action: 'wait', description: 'Wait for text, CSS or page load. Timeout in seconds.', props: { text: { type: 'string' }, selector: SELECTOR, timeout: { type: 'number' } } },
+  { name: 'browser_screenshot', action: 'screenshot', description: 'Capture viewport or target. Use if_changed to skip repeats. Save only on request.', props: { ref: REF, text: TEXT_TARGET, selector: SELECTOR, save: { type: 'boolean' }, if_changed: { type: 'boolean' } }, image: true },
+  { name: 'browser_text', action: 'text', description: 'Read text by CSS or page, default 8000 chars.', props: { selector: SELECTOR, max: { type: 'number' } } },
+  { name: 'browser_console', action: 'console', description: 'Page console.', props: { errors_only: { type: 'boolean' } } },
+  { name: 'browser_network', action: 'network', description: 'Requests and status.', props: { failed_only: { type: 'boolean' } } },
+  { name: 'browser_eval', action: 'eval', description: 'Evaluate page JavaScript, returning JSON.', props: { script: { type: 'string' } }, required: ['script'] },
+  { name: 'browser_navigate', action: null, description: 'Browser history.', props: { action: { type: 'string', enum: ['back', 'forward', 'reload'] } }, required: ['action'] },
+  { name: 'browser_viewport', action: 'viewport', description: 'Set layout width.', props: { mode: { type: 'string', enum: ['phone', 'desktop', 'fit'] } }, required: ['mode'] },
+  { name: 'browser_upload', action: 'upload', description: 'Choose guest file by path for a file input.', props: { ref: REF, selector: SELECTOR, text: TEXT_TARGET, path: { type: 'string' } }, required: ['path'] },
 ];
 
 function resolveUrl(url) {
@@ -91,7 +91,24 @@ function resolveUrl(url) {
 async function runTool(tool, args) {
   args = Object.assign({}, args || {});
   let action = tool.action;
-  if (tool.name === 'browser_navigate') action = args.action;
+  if (tool.name === 'browser_navigate') {
+    if (!['back', 'forward', 'reload'].includes(args.action)) throw new Error('Invalid navigation.');
+    action = args.action;
+  }
+  for (const key of tool.required || []) {
+    if (args[key] == null) throw new Error('Missing ' + key);
+  }
+  for (const [key, spec] of Object.entries(tool.props)) {
+    const value = args[key];
+    if (value === undefined) continue;
+    const valid = spec.type === 'integer' ? Number.isSafeInteger(value) : typeof value === spec.type;
+    if (!valid || value < spec.minimum || value.length < spec.minLength || (spec.enum && !spec.enum.includes(value))) {
+      throw new Error('Invalid ' + key);
+    }
+  }
+  if (['fill', 'select'].includes(action) && args.ref == null && !args.selector) {
+    throw new Error('Supply a ref or selector.');
+  }
   if (action === 'open') args.url = resolveUrl(args.url);
   if (tool.image) args.image = true;
   return call(action, args);
@@ -110,6 +127,7 @@ function mcp() {
     } catch (e) {
       return;
     }
+    if (!msg || typeof msg !== 'object') return;
     const { id, method, params } = msg;
     if (id === undefined) return; // notifications
     try {
@@ -118,7 +136,7 @@ function mcp() {
           protocolVersion: (params && params.protocolVersion) || '2025-06-18',
           capabilities: { tools: {} },
           serverInfo: { name: 'termfold-browser', version: VERSION },
-          instructions: 'The TermFold browser is a real browser on the user\'s screen. Open a page, read it with browser_snapshot, act on elements by their number, and check your work with browser_screenshot and browser_console.',
+          instructions: 'Actions are visible to the user. Prefer snapshot refs over text or CSS selectors. After actions use changed snapshots, targeted text or console errors before screenshots.',
         } });
       } else if (method === 'ping') {
         send({ jsonrpc: '2.0', id, result: {} });
@@ -214,7 +232,13 @@ async function cli(argv) {
       break;
     }
     case 'click': case 'hover': args = target(rest.join(' ') || undefined); break;
-    case 'fill': { const submit = flag('--submit'); args = Object.assign(target(rest[0]), { text: rest.slice(1).join(' '), submit }); if (args.text === undefined) args.text = ''; if (!('ref' in args)) { args = { selector: rest[0], text: rest.slice(1).join(' '), submit }; } break; }
+    case 'fill': {
+      const submit = flag('--submit');
+      if (!rest[0] || rest.length < 2) throw new Error('Expected a field and text. Use "" to clear it.');
+      const field = /^\d+$/.test(rest[0]) ? target(rest[0]) : { selector: rest[0] };
+      args = { ...field, text: rest.slice(1).join(' '), submit };
+      break;
+    }
     case 'type': args = { text: rest.join(' ') }; break;
     case 'press': args = { key: rest.join('+') }; break;
     case 'select': args = Object.assign(target(rest[0]), { value: rest.slice(1).join(' ') }); break;
@@ -231,7 +255,10 @@ async function cli(argv) {
     case 'network': args = { failed_only: flag('--failed') }; break;
     case 'eval': args = { script: rest.join(' ') }; break;
     case 'viewport': args = { mode: rest[0] }; break;
-    case 'upload': args = Object.assign(target(rest[0]), { path: path.resolve(process.cwd(), rest[1] || '') }); break;
+    case 'upload':
+      if (!rest[0] || !rest[1]) throw new Error('Expected a file field and path.');
+      args = { ...target(rest[0]), path: path.resolve(process.cwd(), rest[1]) };
+      break;
     default:
       console.error('Unknown command: ' + cmd + '\n\n' + HELP); return 2;
   }

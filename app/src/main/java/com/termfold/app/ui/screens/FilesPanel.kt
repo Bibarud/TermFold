@@ -1,5 +1,6 @@
 package com.termfold.app.ui.screens
 
+import androidx.compose.ui.graphics.RectangleShape
 import android.annotation.SuppressLint
 import android.util.Base64
 import android.webkit.JavascriptInterface
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -204,7 +204,7 @@ fun FilesWorkspace(
         AlertDialog(
             onDismissRequest = { confirmLeave = null },
             containerColor = Palette.Card,
-            shape = RoundedCornerShape(20.dp),
+            shape = RectangleShape,
             title = { Text(stringResource(R.string.files_unsaved_title), color = Palette.Text) },
             text = {
                 Text(
@@ -254,7 +254,6 @@ private fun DrawerOverlay(visible: Boolean, onDismiss: () -> Unit, panel: @Compo
                 Modifier
                     .width(minOf(maxWidth * 0.86f, 360.dp))
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
                     .background(Palette.Card)
                     .windowInsetsPadding(
                         WindowInsets.safeDrawing.only(
@@ -694,7 +693,7 @@ internal fun NameDialog(naming: Naming, error: String?, onConfirm: (String) -> U
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Palette.Card,
-        shape = RoundedCornerShape(20.dp),
+        shape = RectangleShape,
         title = { Text(title, color = Palette.Text) },
         text = {
             Column {
@@ -707,7 +706,6 @@ internal fun NameDialog(naming: Naming, error: String?, onConfirm: (String) -> U
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focus)
-                        .clip(RoundedCornerShape(12.dp))
                         .background(Palette.Bg)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                 )
@@ -758,7 +756,7 @@ private fun MoveDialog(root: File, target: File, error: String?, onPick: (File) 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Palette.Card,
-        shape = RoundedCornerShape(20.dp),
+        shape = RectangleShape,
         title = { Text(stringResource(R.string.files_move_title, target.name), color = Palette.Text) },
         text = {
             Column(Modifier.heightIn(max = 420.dp)) {
@@ -777,7 +775,6 @@ private fun MoveDialog(root: File, target: File, error: String?, onPick: (File) 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable(enabled = !here) { onPick(dir) }
                                     .padding(start = (8 + depth * 14).dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -812,7 +809,7 @@ internal fun DeleteDialog(file: File, error: String?, onConfirm: () -> Unit, onD
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Palette.Card,
-        shape = RoundedCornerShape(20.dp),
+        shape = RectangleShape,
         title = {
             Text(
                 stringResource(if (isDir) R.string.files_delete_folder_title else R.string.files_delete_title, file.name),
@@ -873,7 +870,6 @@ private fun TreeRowView(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp)
-            .clip(RoundedCornerShape(8.dp))
             .background(
                 when {
                     menuOpen -> Palette.CardPressed
@@ -916,7 +912,7 @@ private fun TreeRowView(
         onDismissRequest = onDismissMenu,
         offset = androidx.compose.ui.unit.DpOffset((24 + row.depth * 14).dp, 0.dp),
         containerColor = Palette.Card,
-        shape = RoundedCornerShape(12.dp),
+        shape = RectangleShape,
     ) {
         if (com.termfold.app.preview.Preview.canPreview(row.file)) {
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -951,7 +947,7 @@ private fun UploadChoiceDialog(onFiles: () -> Unit, onFolder: () -> Unit, onDism
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Palette.Card,
-        shape = RoundedCornerShape(20.dp),
+        shape = RectangleShape,
         title = { Text(stringResource(R.string.fm_upload_title), color = Palette.Text) },
         text = {
             Column {
@@ -1337,7 +1333,6 @@ private fun EditorAction(icon: ImageVector, label: String, active: Boolean = fal
     Box(
         modifier = Modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(10.dp))
             .background(if (active) Palette.AccentSoft else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1350,7 +1345,6 @@ private fun EditorAction(icon: ImageVector, label: String, active: Boolean = fal
 private fun SaveButton(dirty: Boolean, saving: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
             .background(if (dirty) Palette.Accent else Palette.Card)
             .clickable(enabled = !saving, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1422,7 +1416,6 @@ fun FilesButton(open: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(if (open) Palette.AccentSoft else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1442,7 +1435,6 @@ fun HeaderToggle(icon: ImageVector, label: String, active: Boolean, onClick: () 
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(if (active) Palette.AccentSoft else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

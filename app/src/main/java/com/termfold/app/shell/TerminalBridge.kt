@@ -121,7 +121,7 @@ class TerminalBridge(
         // Bash reports the running command through OSC 0/2, which makes a good session title.
         val title = session.title
         if (!title.isNullOrBlank()) {
-            main.post { host.onTitleChanged(title) }
+            main.post { if (session === host.terminalSession()) host.onTitleChanged(title) }
         }
     }
 
@@ -175,11 +175,8 @@ class TerminalBridge(
         main.post { host.onTap() }
     }
 
-    /**
-     * Back acts as Escape while the terminal has focus. Without this, a TUI that expects Escape
-     * to close a menu is unusable on a phone.
-     */
-    override fun shouldBackButtonBeMappedToEscape(): Boolean = true
+    // Let the IME receive Back first. Escape remains available on the extra key row.
+    override fun shouldBackButtonBeMappedToEscape(): Boolean = false
 
     /**
      * Character-based input keeps the IME from running autocorrect and predictions over shell
@@ -196,13 +193,11 @@ class TerminalBridge(
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent, session: TerminalSession): Boolean {
-        markInput()
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            // Back first gives the UI a chance to handle it (closing the keyboard, then leaving
-            // the screen); only if the UI declines does it fall through to Escape above.
-            main.post { host.onBackPressed() }
-            return false
+            if (event.repeatCount == 0) main.post { host.onBackPressed() }
+            return true
         }
+        markInput()
         // Ctrl+V (and Ctrl+Shift+V) paste from Android's clipboard. The agents' own Ctrl+V reads
         // an X11/Wayland clipboard the guest does not have ("Failed to paste image: clipboard
         // unavailable" in Codex), so an image becomes a saved file whose path is pasted instead,
@@ -219,7 +214,7 @@ class TerminalBridge(
         return false
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = false
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = keyCode == KeyEvent.KEYCODE_BACK
 
     override fun onLongPress(event: MotionEvent): Boolean = false
 

@@ -1,6 +1,11 @@
 package com.termfold.app.ui.screens
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
+import com.termfold.app.shell.DebianMirror
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.collectAsState
@@ -17,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,6 +48,7 @@ fun SettingsScreen(
     folderCount: Int,
     sessionCount: Int,
     onRepairShell: () -> Unit,
+    onShowTour: () -> Unit,
     modifier: Modifier = Modifier,
     wide: Boolean = false,
     onMigrateShell: () -> Unit = {},
@@ -77,6 +81,16 @@ fun SettingsScreen(
                 bottom = 18.dp,
             ),
         ) {
+            if (shellState == ShellState.READY) item {
+                Row(Modifier.fillMaxWidth().clickable(onClick = onShowTour).padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    com.termfold.app.ui.components.BrandMark(30.dp)
+                    Text(stringResource(R.string.tour_replay), Modifier.weight(1f).padding(horizontal = 12.dp),
+                        color = Palette.Text, style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.material3.Icon(com.termfold.app.ui.theme.TermFoldIcons.ChevronRight,
+                        null, tint = Palette.Accent, modifier = Modifier.size(18.dp))
+                }
+            }
             item { GroupLabel(stringResource(R.string.shell_title)) }
 
             item {
@@ -89,12 +103,14 @@ fun SettingsScreen(
             }
 
             item { Spacer(Modifier.height(20.dp)) }
-            item { GroupLabel(stringResource(R.string.update_title)) }
+            item { MirrorPreference() }
+            item { Spacer(Modifier.height(20.dp)) }
             item { UpdatesCard() }
 
             item { Spacer(Modifier.height(20.dp)) }
             item { GroupLabel(stringResource(R.string.settings_terminal)) }
             item { ThemePicker() }
+            item { ArabicPreference() }
 
             item { Spacer(Modifier.height(20.dp)) }
             item { GroupLabel(stringResource(R.string.settings_background)) }
@@ -107,7 +123,6 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
                         .background(Palette.Card)
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                 ) {
@@ -125,24 +140,6 @@ fun SettingsScreen(
                         label = stringResource(R.string.version_label),
                         value = BuildConfig.VERSION_NAME,
                         mono = true,
-                    )
-                }
-            }
-
-            item { Spacer(Modifier.height(20.dp)) }
-
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Palette.Card)
-                        .padding(18.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.about_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Palette.TextDim,
                     )
                 }
             }
@@ -183,14 +180,12 @@ private fun BackgroundCard() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
             .background(Palette.Card)
             .padding(horizontal = 18.dp, vertical = 8.dp),
     ) {
         if (bubblesSupported) {
             SwitchRow(
                 title = stringResource(R.string.settings_bubble),
-                body = stringResource(R.string.settings_bubble_desc),
                 checked = bubbles,
                 onChange = { bubbles = it; notifier.setBubblesEnabled(context, it) },
                 warning = if (bubbles && (!bubblesAllowed || !canNotify)) stringResource(R.string.settings_bubble_blocked) else null,
@@ -207,7 +202,6 @@ private fun BackgroundCard() {
         }
         SwitchRow(
             title = stringResource(R.string.settings_notify),
-            body = stringResource(R.string.settings_notify_desc),
             checked = notify,
             onChange = { notify = it; notifier.setNotificationsEnabled(context, it) },
             warning = if (notify && !canNotify) stringResource(R.string.settings_notify_blocked) else null,
@@ -218,7 +212,6 @@ private fun BackgroundCard() {
         // Android owns this switch: the row shows its state and opens the system's own dialog.
         SwitchRow(
             title = stringResource(R.string.settings_battery),
-            body = stringResource(R.string.settings_battery_desc),
             checked = unrestricted,
             onChange = { runCatching { context.startActivity(batteryIntent(context, it)) } },
             warning = if (!unrestricted) stringResource(R.string.settings_battery_off) else null,
@@ -251,7 +244,6 @@ private fun notificationSettings(context: android.content.Context) =
 @Composable
 private fun SwitchRow(
     title: String,
-    body: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     warning: String?,
@@ -262,15 +254,13 @@ private fun SwitchRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
-                Spacer(Modifier.height(2.dp))
-                Text(body, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
             }
             Spacer(Modifier.size(12.dp))
             androidx.compose.material3.Switch(
                 checked = checked,
                 onCheckedChange = onChange,
                 colors = androidx.compose.material3.SwitchDefaults.colors(
-                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                    checkedThumbColor = Palette.OnAccent,
                     checkedTrackColor = Palette.Accent,
                     checkedBorderColor = Palette.Accent,
                     uncheckedThumbColor = Palette.TextDim,
@@ -292,9 +282,8 @@ private fun SwitchRow(
                 Text(
                     actionLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = androidx.compose.ui.graphics.Color.White,
+                    color = Palette.Text,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
                         .background(Palette.Accent.copy(alpha = 0.22f))
                         .clickable(onClick = onAction)
                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -306,9 +295,9 @@ private fun SwitchRow(
 
 /** Terminal colour schemes, each shown as a small live preview of a shell. */
 @Composable
-private fun ThemePicker() {
+internal fun ThemePicker() {
     val context = LocalContext.current
-    val current by com.termfold.app.shell.ShellTheme.current.collectAsState()
+    val current by com.termfold.app.shell.ShellTheme.current
     androidx.compose.foundation.lazy.LazyRow(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(vertical = 2.dp),
@@ -331,12 +320,11 @@ private fun ThemeSwatch(theme: com.termfold.app.shell.ShellTheme.Theme, selected
     Column(
         modifier = Modifier
             .width(176.dp)
-            .clip(RoundedCornerShape(16.dp))
             .background(Palette.Card)
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) Palette.Accent else Palette.BorderSoft,
-                shape = RoundedCornerShape(16.dp),
+                shape = RectangleShape,
             )
             .clickable(onClick = onClick)
             .padding(8.dp),
@@ -344,7 +332,6 @@ private fun ThemeSwatch(theme: com.termfold.app.shell.ShellTheme.Theme, selected
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
                 .background(bg)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
@@ -398,7 +385,6 @@ private fun ShellCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
             .background(Palette.Card)
             .padding(18.dp),
     ) {
@@ -411,14 +397,6 @@ private fun ShellCard(
                 color = Palette.Text,
             )
         }
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            text = stringResource(R.string.shell_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Palette.TextDim,
-        )
 
         if (unsupported) {
             Spacer(Modifier.height(12.dp))
@@ -463,6 +441,58 @@ private fun ShellCard(
             ActionRow(
                 items = listOf(stringResource(R.string.shell_migrate_action) to onMigrateShell)
             )
+        }
+    }
+}
+
+@Composable
+private fun ArabicPreference() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("terminal", android.content.Context.MODE_PRIVATE) }
+    var arabic by remember { mutableStateOf(prefs.getBoolean("arabic", false)) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.arabic_text), Modifier.weight(1f), color = Palette.Text)
+            androidx.compose.material3.Switch(checked = arabic, onCheckedChange = {
+                arabic = it
+                prefs.edit().putBoolean("arabic", it).apply()
+            })
+        }
+    }
+}
+
+@Composable
+private fun MirrorPreference() {
+    val context = LocalContext.current
+    var mirror by remember { mutableStateOf(DebianMirror.current(context)) }
+    var status by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth()) {
+        androidx.compose.material3.OutlinedTextField(
+            value = mirror,
+            onValueChange = { mirror = it; status = null },
+            label = { Text(stringResource(R.string.debian_mirror)) },
+            enabled = !saving, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        status?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
+            color = if (status == R.string.mirror_failed) Palette.Pink else Palette.TextDim) }
+        Row {
+            androidx.compose.material3.TextButton(enabled = !saving, onClick = {
+                saving = true
+                scope.launch {
+                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { DebianMirror.save(context, mirror) }.isSuccess
+                    }
+                    if (ok) mirror = DebianMirror.current(context)
+                    status = if (ok) R.string.mirror_saved else R.string.mirror_failed
+                    saving = false
+                }
+            }) { Text(stringResource(R.string.mirror_save)) }
+            androidx.compose.material3.TextButton(enabled = !saving, onClick = {
+                mirror = DebianMirror.DEFAULT
+                status = null
+            }) { Text(stringResource(R.string.mirror_default)) }
         }
     }
 }

@@ -124,7 +124,7 @@ object ProotCommand {
             // app's environment would leak Android paths into the guest.
             "/usr/bin/env", "-i",
         )
-        guestEnvironment(ShellPaths.rootfsDir(context)).forEach { (key, value) ->
+        guestEnvironment(ShellPaths.rootfsDir(context), guestCwd).forEach { (key, value) ->
             // Some guests (Node-based npx agents) bring their own toolchain directory that has
             // to sit ahead of the system one.
             if (key == "PATH" && !pathPrefix.isNullOrBlank()) {
@@ -226,12 +226,14 @@ object ProotCommand {
      * `TERMUX_*` variables are deliberately absent: Termux's own binaries read them to locate
      * their prefix, and the guest must not be told it is running under Termux.
      */
-    fun guestEnvironment(rootfs: File? = null): Map<String, String> = buildMap {
+    fun guestEnvironment(rootfs: File? = null, cwd: String? = null): Map<String, String> = buildMap {
         // /opt/node/bin first: Node and every `npm install -g` CLI (claude, codex, ...) live there,
         // ahead of the on-demand installer shims in /usr/local/bin that stand in until then.
         put("PATH", "/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
         put("HOME", ShellConfig.GUEST_HOME)
-        put("PWD", ShellConfig.GUEST_HOME)
+        put("PWD", cwd?.takeIf { it.startsWith('/') } ?: ShellConfig.GUEST_HOME)
+        put("LOGNAME", "root")
+        if (rootfs != null && File(rootfs, "run/user/0").isDirectory) put("XDG_RUNTIME_DIR", "/run/user/0")
 
         // xterm-256color matches what TerminalView renders. TUIs such as OpenCode and Pi probe
         // for it; without it they fall back to a dumb terminal and lose colour and cursor keys.
@@ -241,7 +243,7 @@ object ProotCommand {
         // Debian's native locale is C.UTF-8, which exists in the image. Leaving LANG unset makes
         // apt and Python emit warnings and mangle non-ASCII output.
         put("LANG", "C.UTF-8")
-        put("LC_ALL", "C.UTF-8")
+        // Keep the default UTF-8, allowing programs to override individual LC_* categories.
         put("TZ", guestTimeZone(rootfs))
 
         // The certificate authorities the guest uses for https.
@@ -258,8 +260,7 @@ object ProotCommand {
         put("NODE_EXTRA_CA_CERTS", CA_BUNDLE_PATH)
         put("GIT_SSL_CAINFO", CA_BUNDLE_PATH)
 
-        // Debian front ends must never stop to ask a question: there is no tty prompt to answer.
-        put("DEBIAN_FRONTEND", "noninteractive")
+        // Only unattended setup exports DEBIAN_FRONTEND. Interactive shells have a PTY.
 
         // npm, pip and cargo install under $HOME, which is inside the persistent rootfs.
         put("TMPDIR", "/tmp")

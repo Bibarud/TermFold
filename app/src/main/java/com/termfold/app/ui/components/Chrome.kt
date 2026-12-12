@@ -62,7 +62,7 @@ fun BottomNav(
             NavTab.entries.forEach { tab ->
                 val active = tab == selected
                 val tint by animateColorAsState(
-                    targetValue = if (active) Palette.Text else Palette.TextFaint,
+                    targetValue = if (active) Palette.Accent else Palette.TextFaint,
                     animationSpec = Motion.quick(),
                     label = "navTint",
                 )

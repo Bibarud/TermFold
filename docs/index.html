@@ -53,8 +53,8 @@
 
   <main>
     <div class="open">
-      <h1>A Linux terminal and coding agents on your Android tablet</h1>
-      <p class="lead">TermFold is an Android app that runs a real Debian system. You can use git, Node, Python and tools like Claude Code and Codex on a tablet, without a laptop and without root.</p>
+      <h1>Tiled terminals for Android</h1>
+      <p class="lead">Run Debian, edit files and work with coding agents on your phone or tablet. No root required.</p>
       <p class="get">
         <a class="button" id="dl" href="https://github.com/Bibarud/TermFold/releases/latest">Download the APK</a>
         <span class="small" id="dl-meta">Android 8 or newer</span>
@@ -63,8 +63,12 @@
     </div>
 
     <figure class="hero-shot">
-      <img src="screenshots/chat.png" alt="TermFold on a tablet showing Codex answering in the chat view" width="2944" height="1744" fetchpriority="high">
-      <figcaption>Codex answering in the chat view. The same screen works with Claude, OpenCode, Cursor and Pi.</figcaption>
+      <video controls playsinline preload="none" poster="media/poster.png" width="1920" height="1080" aria-label="TermFold launch film">
+        <source src="media/termfold-promo.mp4" type="video/mp4">
+        <track kind="captions" src="media/tour.vtt" srclang="en" label="English">
+        <a href="media/termfold-promo.mp4">Watch the launch film</a>
+      </video>
+      <figcaption>Development build on Android. Studio is a scripted ACP demo agent.</figcaption>
     </figure>
 
     <section class="row" id="what">
@@ -91,8 +95,8 @@
       <h2>screenshots</h2>
       <div class="body">
         <div class="shots">
-          <figure><img src="screenshots/terminal.png" alt="The terminal with the key row" loading="lazy"><figcaption>The terminal and its key row.</figcaption></figure>
-          <figure><img src="screenshots/sessions.png" alt="Several sessions in one project" loading="lazy"><figcaption>Several sessions in one project.</figcaption></figure>
+          <figure><img src="screenshots/terminal.png" alt="The terminal with the key row" loading="lazy"><figcaption>Four shells in one project.</figcaption></figure>
+          <figure><img src="screenshots/chat.png" alt="File changes in an ACP chat" loading="lazy"><figcaption>File changes in an ACP chat.</figcaption></figure>
         </div>
       </div>
     </section>
@@ -105,7 +109,7 @@
           <li>Or add <code>github.com/Bibarud/TermFold</code> to <a href="https://github.com/ImranR98/Obtainium">Obtainium</a> and it keeps the app up to date.</li>
           <li>Open TermFold. The first start unpacks Debian, which takes a few seconds. The first shell then downloads the developer tools, a few hundred MB, so you need internet once.</li>
         </ol>
-        <p>You need Android 8 or newer, a 64-bit ARM or x86_64 device, and a few GB free.</p>
+        <p>You need Android 8 or newer, a few GB free and an ARM64 or x86_64 device. ARMv7 support is experimental.</p>
       </div>
     </section>
 

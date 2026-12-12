@@ -1,18 +1,17 @@
 """Fetches the CA bundle this app installs into the guest.
 
-The Ubuntu base image carries the archive keyring but no certificate authorities, so every
+The Debian base image carries the archive keyring but no certificate authorities, so every
 https:// request from inside the guest fails until one is provided. Installing
 `ca-certificates` with apt is not possible, because apt is the thing that needs working TLS.
 
-The bundle is taken from the official `ca-certificates` package that Ubuntu 24.04 ships, so it is
-the same set of authorities the distribution itself trusts.
+The bundle is extracted from a pinned Ubuntu ca-certificates package.
 
 Run from the repo root:  py -3 tools/fetch-ca-bundle.py
 """
 import io
 import lzma
 import os
-import re
+import hashlib
 import subprocess
 import sys
 import tarfile
@@ -21,21 +20,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "app", "src", "main", "assets")
 WORK = os.path.join(ROOT, ".work")
 
-POOL = "http://archive.ubuntu.com/ubuntu/pool/main/c/ca-certificates/"
-
-
-def newest_deb():
-    """Finds the newest ca-certificates .deb the mirror offers."""
-    out = subprocess.run(
-        ["curl", "-fsSL", "--max-time", "120", POOL],
-        capture_output=True, check=True,
-    ).stdout.decode("utf-8", "replace")
-    names = re.findall(r'href="(ca-certificates_([0-9][^"]*)_all\.deb)"', out)
-    if not names:
-        raise SystemExit("no ca-certificates package found at " + POOL)
-    # Sort by the version string; these are date-like and sort correctly as text.
-    names.sort(key=lambda pair: pair[1])
-    return names[-1][0]
+POOL = "https://archive.ubuntu.com/ubuntu/pool/main/c/ca-certificates/"
+PACKAGE = "ca-certificates_20261130ubuntu1_all.deb"
+SHA256 = "770779bb8ffbaf0c552afcbbbca7d34a6967fda459e9972e797022fe8081df05"
 
 
 def ar_members(path):
@@ -83,12 +70,16 @@ def main():
     os.makedirs(ASSETS, exist_ok=True)
     os.makedirs(WORK, exist_ok=True)
 
-    deb_name = newest_deb()
+    deb_name = PACKAGE
     deb = os.path.join(WORK, deb_name)
     if not os.path.isfile(deb):
         print("downloading", deb_name)
         subprocess.run(["curl", "-fsSL", "--max-time", "300", "-o", deb, POOL + deb_name],
                        check=True)
+
+    with open(deb, "rb") as package:
+        if hashlib.sha256(package.read()).hexdigest() != SHA256:
+            raise SystemExit("Unexpected certificate package digest: " + deb)
 
     # The package carries one PEM per authority under /usr/share/ca-certificates/mozilla, not a
     # concatenated bundle, so the bundle is assembled here the same way update-ca-certificates

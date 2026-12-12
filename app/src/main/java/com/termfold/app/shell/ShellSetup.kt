@@ -47,6 +47,9 @@ object ShellSetup {
      */
     fun install(context: Context, rootfs: File) {
         runCatching {
+            // A desktop session manager normally supplies this private socket directory.
+            val runtime = File(rootfs, "run/user/0")
+            if (!runtime.exists() && runtime.mkdirs()) android.system.Os.chmod(runtime.path, 448) // 0700
             val script = context.assets.open("termfold-setup.sh").use { it.readBytes().decodeToString() }
                 // A Windows checkout may have given the asset CRLF endings, which bash rejects.
                 .replace("\r\n", "\n")

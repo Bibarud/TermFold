@@ -2,9 +2,8 @@ package com.termfold.app.shell
 
 import android.content.Context
 import com.termux.terminal.TerminalColors
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 
 /**
  * The terminal's colour schemes.
@@ -38,7 +37,7 @@ object ShellTheme {
         // The app's own near-black, so the terminal is not a differently-shaded rectangle. The
         // dim half stays legible on black; that half is what most TUIs and `ls --color` use.
         Theme(
-            "termfold", "TermFold", c(0xFF08080A), c(0xFFD8D8DC), c(0xFFFF7A2E),
+            "termfold", "TermFold", c(0xFF151718), c(0xFFE4E2DA), c(0xFFF2B866),
             intArrayOf(
                 c(0xFF1B1B20), c(0xFFE06C75), c(0xFF7EC87E), c(0xFFE5C07B), c(0xFF61AFEF), c(0xFFC678DD), c(0xFF56B6C2), c(0xFFC8C8CC),
                 c(0xFF5C6370), c(0xFFFF7A85), c(0xFF9BE39B), c(0xFFFFD68A), c(0xFF82C7FF), c(0xFFDC9BF0), c(0xFF7FD8E4), c(0xFFF4F4F6),
@@ -72,6 +71,13 @@ object ShellTheme {
                 c(0xFF928374), c(0xFFFB4934), c(0xFFB8BB26), c(0xFFFABD2F), c(0xFF83A598), c(0xFFD3869B), c(0xFF8EC07C), c(0xFFEBDBB2),
             ),
         ),
+        Theme(
+            "amoled", "AMOLED", c(0xFF000000), c(0xFFF5F5F5), c(0xFF69E6BC),
+            intArrayOf(
+                c(0xFF171717), c(0xFFFF818F), c(0xFF69E6BC), c(0xFFFFD680), c(0xFF85BEFF), c(0xFFD1ABFF), c(0xFF76E4EA), c(0xFFDDDDDD),
+                c(0xFF888888), c(0xFFFFA9AD), c(0xFF95FFD1), c(0xFFFFE8AD), c(0xFFB4D9FF), c(0xFFE8CAFF), c(0xFFACF3FF), c(0xFFFFFFFF),
+            ),
+        ),
         // A light scheme whose "white" entries are dark enough to read on paper, since programs
         // assume white text is visible.
         Theme(
@@ -87,8 +93,8 @@ object ShellTheme {
     private const val PREFS = "termfold_prefs"
     private const val KEY_THEME = "terminal_theme"
 
-    private val _current = MutableStateFlow(THEMES.first())
-    val current: StateFlow<Theme> = _current.asStateFlow()
+    private val _current = mutableStateOf(THEMES.first())
+    val current: State<Theme> = _current
 
     /** Reads the saved choice and writes its colour table. Called once at app start. */
     fun init(context: Context) {

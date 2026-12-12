@@ -55,7 +55,7 @@ object ShellConfig {
      * binary is supplied, and none is bundled.
      */
     fun rootfsAbi(abi: String): String? = when (abi) {
-        "arm64-v8a", "x86_64" -> abi
+        "armeabi-v7a", "arm64-v8a", "x86_64" -> abi
         else -> null
     }
 }

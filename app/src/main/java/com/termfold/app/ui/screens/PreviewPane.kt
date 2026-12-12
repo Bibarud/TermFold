@@ -1,5 +1,6 @@
 package com.termfold.app.ui.screens
 
+import androidx.compose.ui.graphics.RectangleShape
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -57,7 +58,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -85,7 +85,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -442,7 +441,7 @@ fun PreviewPane(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
                     containerColor = Palette.Card,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RectangleShape,
                 ) {
                     fun act(block: () -> Unit) { menuOpen = false; block() }
                     if (!wide) {
@@ -499,7 +498,7 @@ fun PreviewPane(
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .then(if (phoneFrame) Modifier.padding(vertical = 12.dp).width(PHONE_WIDTH.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Palette.Border, RoundedCornerShape(12.dp)) else Modifier.fillMaxWidth())
+                    .then(if (phoneFrame) Modifier.padding(vertical = 12.dp).width(PHONE_WIDTH.dp).clip(RectangleShape).border(1.dp, Palette.Border, RectangleShape) else Modifier.fillMaxWidth())
                     .fillMaxHeight()
                     .clipToBounds(),
             ) {
@@ -734,7 +733,6 @@ private fun AddressBar(url: String?, local: Boolean, onGo: (String) -> Unit, mod
     Row(
         modifier
             .height(38.dp)
-            .clip(RoundedCornerShape(10.dp))
             .background(Palette.Field)
             .padding(start = 10.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -816,7 +814,7 @@ private fun ViewportButton(current: Viewport, onPick: (Viewport) -> Unit) {
             expanded = open,
             onDismissRequest = { open = false },
             containerColor = Palette.Card,
-            shape = RoundedCornerShape(14.dp),
+            shape = RectangleShape,
         ) {
             Viewport.entries.forEach { mode ->
                 CheckItem(viewportIcon(mode), viewportLabel(mode), current == mode) { open = false; onPick(mode) }
@@ -915,7 +913,6 @@ private fun StartRow(icon: ImageVector, label: String, live: Boolean, onClick: (
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(Palette.Card)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -960,7 +957,6 @@ private fun ErrorPage(url: String, error: String, servers: List<Int>, onRetry: (
                 style = MaterialTheme.typography.labelLarge,
                 color = Palette.OnAccent,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
                     .background(Palette.Accent)
                     .clickable(onClick = onRetry)
                     .padding(horizontal = 18.dp, vertical = 9.dp),
@@ -1003,13 +999,13 @@ private fun ConsolePanel(
                 stringResource(R.string.action_copy),
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                 color = if (lines.isEmpty()) Palette.TextFaint else Palette.Accent,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = lines.isNotEmpty(), onClick = onCopy).padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.clip(RectangleShape).clickable(enabled = lines.isNotEmpty(), onClick = onCopy).padding(horizontal = 10.dp, vertical = 8.dp),
             )
             Text(
                 stringResource(R.string.preview_clear),
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                 color = Palette.TextDim,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClear).padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.clip(RectangleShape).clickable(onClick = onClear).padding(horizontal = 10.dp, vertical = 8.dp),
             )
             BareIconButton(icon = TermFoldIcons.Close, contentDescription = stringResource(R.string.action_close), onClick = onClose, tint = Palette.TextFaint, size = 34)
         }
@@ -1058,7 +1054,6 @@ private fun CountChip(count: Int, color: Color) {
         color = color,
         modifier = Modifier
             .padding(end = 6.dp)
-            .clip(RoundedCornerShape(6.dp))
             .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
@@ -1082,7 +1077,6 @@ fun PreviewButton(projectDir: String?) {
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
             .background(if (open) Palette.AccentSoft else Color.Transparent)
             .clickable {
                 when {
@@ -1155,7 +1149,6 @@ private fun AgentPointer(at: androidx.compose.ui.geometry.Offset, ripple: Float,
                 maxLines = 1,
                 modifier = Modifier
                     .offset { androidx.compose.ui.unit.IntOffset((at.x + 18.dp.toPx()).toInt(), (at.y + 20.dp.toPx()).toInt()) }
-                    .clip(RoundedCornerShape(8.dp))
                     .background(Palette.Accent)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
@@ -1228,7 +1221,6 @@ private fun AgentFrame(active: Boolean, paused: Boolean, label: String) {
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                 color = if (paused) Palette.Accent else Palette.OnAccent,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
                     .background(if (paused) Color.Transparent else Palette.OnAccent.copy(alpha = 0.12f))
                     .clickable { if (paused) BrowserBridge.resume() else BrowserBridge.pause() }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1258,10 +1250,9 @@ fun PreviewPill(modifier: Modifier = Modifier) {
         modifier
             .width(236.dp)
             .height(46.dp)
-            .shadow(14.dp, RoundedCornerShape(23.dp))
-            .clip(RoundedCornerShape(23.dp))
+
             .background(Palette.Card)
-            .border(1.dp, border, RoundedCornerShape(23.dp))
+            .border(1.dp, border, RectangleShape)
             .clickable { Preview.restore() }
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

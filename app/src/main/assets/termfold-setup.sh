@@ -52,7 +52,7 @@ for tool in groupadd useradd; do
 done
 
 step "Updating package lists"
-apt-get update || fail "Could not reach the Debian archive. Check the connection."
+apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update || fail "Could not reach the Debian archive. Check the connection."
 
 # An install that was cut off (the app was closed, the battery died) leaves packages half
 # configured, and apt refuses to do anything else until they are finished.
@@ -71,13 +71,14 @@ apt-get "${APT_OPTS[@]}" install --no-install-recommends \
   build-essential pkg-config \
   python3 python3-pip python3-venv python-is-python3 \
   less nano vim-tiny unzip zip xz-utils bzip2 file procps psmisc \
-  jq ripgrep fd-find tree tzdata \
+  jq ripgrep fd-find tree tzdata bash-completion rsync patch iproute2 dnsutils \
   || fail "Installing developer tools failed."
 
 step "Installing Node.js $NODE_VERSION"
 if [ "$(cat /opt/node/.termfold-version 2>/dev/null)" != "$NODE_VERSION" ]; then
-  case "$(uname -m)" in
-    x86_64) arch=x64 ;;
+  case "$(dpkg --print-architecture)" in
+    armhf) arch=armv7l ;;
+    amd64) arch=x64 ;;
     aarch64|arm64) arch=arm64 ;;
     *) fail "No Node.js build for $(uname -m)." ;;
   esac

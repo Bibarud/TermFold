@@ -1,109 +1,90 @@
-<p align="center">
-  <img src="docs/media/logo.png" width="120" alt="TermFold logo">
-</p>
+<img src="docs/media/logo.png" width="76" alt="">
 
-<h1 align="center">TermFold</h1>
+# TermFold
 
-<p align="center">
-  <b>A real Debian terminal and AI coding agents on your Android tablet or phone.</b><br>
-  Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Pi and more, in real Linux projects.<br>
-  No root. No laptop. No cloud IDE.
-</p>
+A tiled Debian workspace for Android phones and tablets. Run a shell, review an agent’s changes and preview a local site in the same project.
 
-<p align="center">
-  <a href="https://github.com/Bibarud/TermFold/releases/latest"><img alt="Download APK" src="https://img.shields.io/github/v/release/Bibarud/TermFold?label=Download%20APK&color=ff7a2e"></a>
-  <a href="https://bibarud.github.io/TermFold/"><img alt="Website" src="https://img.shields.io/badge/website-bibarud.github.io%2FTermFold-ff7a2e"></a>
-  <img alt="Android 8+" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84">
-  <img alt="arm64 and x86_64" src="https://img.shields.io/badge/ABI-arm64%20%7C%20x86__64-555">
-  <a href="LICENSE"><img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-</p>
+[Download the latest release](https://github.com/Bibarud/TermFold/releases/latest) · [Website](https://bibarud.github.io/TermFold/) · [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Bibarud/TermFold)
 
-<p align="center">
-  <a href="https://github.com/Bibarud/TermFold/releases/latest"><img alt="Get it on GitHub" src="https://img.shields.io/badge/Get%20it%20on-GitHub-181717?style=for-the-badge&logo=github" height="44"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Bibarud/TermFold"><img alt="Get it on Obtainium" src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="44"></a>
-</p>
+<a href="docs/media/termfold-promo.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/poster.png">
+    <img src="docs/media/termfold-demo.gif" alt="TermFold on Android, from the first project to tiled shells and agent approvals">
+  </picture>
+</a>
 
-<p align="center">
-  <a href="docs/media/termfold-promo.mp4"><img src="docs/media/termfold-demo.gif" width="480" alt="TermFold: chatting with Claude on an Android tablet, approving a file write, and the rendered reply"></a><br>
-  <sub><a href="docs/media/termfold-promo.mp4">▶ Watch the 50-second film (with sound)</a></sub>
-</p>
+[Watch the 30-second launch film with sound](docs/media/termfold-promo.mp4) · [Phone](docs/screenshots/phone.png) · [Tablet](docs/screenshots/terminal.png) · [ACP chat](docs/screenshots/chat.png)
 
-![The terminal: Debian 13 with Python, Node and git, and the tablet key row](docs/screenshots/terminal.png)
+Recorded on an Android emulator running the development build. The signal meters are a Bash animation. Studio is a scripted ACP demo agent.
 
-| Native chat with any ACP agent | Model, reasoning and mode in one tap |
-| --- | --- |
-| ![Codex answering in the native chat view](docs/screenshots/chat.png) | ![The model and reasoning picker](docs/screenshots/settings.png) |
+## First launch
 
-## Why TermFold
+After Debian unpacks, choose a theme and follow the five-step tour. Skip it at any time or reopen it from **Settings → Setup and guided tour**. The final step can take you straight to project creation.
 
-You have a tablet with a keyboard, and you want to code on it: run `git`, `python`, `node`, and
-the AI coding agents everyone uses on a laptop. On Android that usually means juggling a terminal
-app, proot scripts and broken package installs. TermFold is one app that does it all:
+**Settings → Appearance** applies the same palette to the workspace, terminal, files and agent chat. Choose AMOLED for a pure black background. Websites keep their own styles.
 
-- **A full Debian 13 environment inside the app.** `apt install` anything. Python, Node 22,
-  git, build tools, SSH and SCP work out of the box after a one-time setup.
-- **Updates from inside the app.** Settings > Updates checks GitHub for a newer release, downloads
-  it, verifies its SHA-256 and signature, and hands it to Android's installer. A dot on the Settings
-  tab shows when one is waiting.
-- **A browser agents can afford to use.** Snapshots show only what is on screen (about 25x fewer
-  tokens on a long page than listing everything), `--changed` shows only what differs, the full list
-  is saved to a file to `grep`, and screenshots are small JPEGs that can be skipped when nothing changed.
-- **Real Linux projects.** Projects live in Debian's own storage (`~/projects`), so symlinks,
-  permissions, executables, git, npm and virtualenvs behave exactly as on a PC. Start one empty,
-  clone it from Git, or import a folder from the device.
-- **Every popular coding agent.** Run `claude`, `codex`, `gemini`, `opencode`, `pi` or `qwen`
-  in the terminal; each installs itself the first time you type it.
-- **Or talk to them natively.** Agents that speak the [Agent Client Protocol](https://agentclientprotocol.com)
-  get a real chat UI: Markdown with code blocks and tables, a live thinking ticker, tool calls with file
-  names, plans, permission prompts, slash commands, and a model / reasoning / mode picker.
-  Supported out of the box: Claude, Codex, OpenCode, Cursor, Devin, Pi and omp. Google Antigravity's
-  chat server cannot run on Android; its `agy` CLI works in a Shell session.
-- **A file manager built in.** Browse your Linux home, your projects or the whole system;
-  search, sort, list or grid; create, rename, copy, move and delete. Code opens in a real editor
-  (CodeMirror: 40+ languages, search, undo, Ctrl+S) that reloads files an agent changes. Pictures
-  open in a zoomable viewer that can copy them to the clipboard, ready to paste into an agent.
-  On a tablet the places sit in a side pane; a Files button in every project, chat and shell
-  shows the project tree.
-- **Files in and out, any type.** Upload files or whole folders, or share to TermFold from any
-  app (a PDF for an agent, a dataset, screenshots). Export to any folder on the device, share, or
-  open with another app. TermFold also appears in Android's own file picker, so other apps can
-  open your project files directly; hidden files such as agent sign-ins are never exposed.
-- **A browser beside your work.** Preview dev servers (`localhost:5173`), the project's own
-  pages (served like a real server, reloading as files change) or any site, next to the chat on
-  a tablet. Phone and desktop widths, the page's console with a copy button, and screenshots to
-  the clipboard or the project. Running dev servers show up by themselves. Minimize it to a
-  small pill you can drag anywhere; the page keeps running, so an agent can keep using it.
-- **Agents use the browser too.** Agents open pages, read them, click, type, fill forms, scroll,
-  take screenshots and read the console, with real taps and keys, while you watch an orange
-  frame and their pointer move. Chat agents get it as MCP tools automatically; in a shell it is
-  the `termfold-browser` command, with a skill for Claude Code and notes for Codex, Gemini,
-  OpenCode, pi and Qwen. Stop hands the browser back to you at any moment.
-- **Pick up where you left off.** Chats reopen their last session, and `/resume` (or the history
-  button) lists the agent's earlier sessions in that folder to continue any of them, with search,
-  and a delete button that also removes the saved conversation.
-- **Keeps working while you're elsewhere.** Leave the app and TermFold floats as an Android
-  bubble that opens right where you were. Agents keep running in the background, and you get a
-  notification when one finishes, needs permission, or a long command in a shell ends.
-- **Built for tablets.** Full-width Ctrl / Alt / Esc / Tab / arrow key rows with repeating
-  arrows, physical-keyboard support (the on-screen keyboard steps aside while you type on a real
-  one), JetBrains Mono, pinch to zoom.
-- **Paste anything.** Paste images into the chat, or into the terminal where they arrive as a file
-  path that Claude Code and Codex attach. Long pastes in the chat become `.txt` attachments.
-- **No root, no Termux, no account.** Everything runs inside the app. Open source under Apache-2.0.
+## Terminal workspaces
+
+Open a project and a shell. The numbers across the top match the terminal entries in the
+project. Tap a number to start its saved command or return to a running shell. The plus
+button adds a plain shell. Tap any tile to focus it. The accent border marks the destination
+for typing, paste and search. The window button switches between a single terminal and tiles.
+
+Tall phones stack two terminals when space allows. Wider screens fit two columns and up to
+four terminals. Opening the keyboard or file browser can reduce the visible count. Hidden
+shells keep running. The sliders button contains font and restart controls.
+
+Under **Settings → Linux environment** you can change the Debian mirror. Enter a base URL such as
+`https://deb.debian.org` that serves both `/debian` and `/debian-security`. Save and run
+`apt update`. For a failed initial setup, run `termfold-setup` again. The setting edits the
+bundled Debian sources file and preserves its signing keys.
+
+Arabic rendering is optional and off by default. Enable it in Settings to
+shape Arabic runs with the Android system font. Terminal selection uses logical cell order.
+Styled output, full-screen applications and mixed-direction editing may still have limitations.
+
+32-bit ARM support is experimental. The build includes Debian armhf, ARM PRoot and a guest
+compatibility shim. Some agent publishers only distribute 64-bit binaries. Use a plain shell
+on these devices.
+
+## Working with agents
+
+Run an agent CLI in a shell or add an [ACP](https://agentclientprotocol.com) session. Sign in using the agent’s instructions. Available models, commands and history depend on the provider.
+
+- Type `/` for commands. Use `/new` for a fresh conversation and `/resume` when the agent supports history. **Hide** removes a conversation from TermFold’s list and keeps the provider’s copy.
+- Expand a tool call to inspect the output or diff. Approvals appear in order. Check the file or command before allowing it.
+- Send another message while the agent works to queue it. Paste a long block as a text attachment or attach an image.
+
+## Browser
+
+Tap the globe to preview your site. With a development server listening on port 5173, try these in another shell.
+
+```sh
+termfold-browser open 5173
+termfold-browser snapshot
+termfold-browser snapshot --changed
+```
+
+The browser returns a compact view of visible controls. Use the references from the latest snapshot for actions. Agents can also use MCP tools. See the [browser guide](app/src/main/assets/termfold-browser-skill.md).
+
+The MCP tool list and installed guide together dropped from 2,724 to 1,472 tokens in a local comparison using `o200k_base`. Page content and model tokenizers affect actual session usage.
+
+## Files and projects
+
+Projects live in `~/projects` in Debian. Start empty, clone a Git repository or import files from Android. Use Files to edit, search, export or share them. Android’s file picker can also open project files.
 
 ## Install
 
 1. Download the `.apk` from the [latest release](https://github.com/Bibarud/TermFold/releases/latest)
    and install it (allow installs from your browser or file manager when asked).
-2. Open TermFold and tap **+** to start a project: empty, cloned from Git, or imported from the
-   device.
+2. Open TermFold and tap **New project**. Start empty, clone from Git or import a folder from your device.
 3. Open **Shell**. The first time, it sets up Debian for coding (updates, build tools, git,
    Python, Node 22). This downloads a few hundred MB, once.
 4. Type `claude`, `codex`, `gemini`, `opencode` or `pi`, or add an **ACP** session for the native
    chat. Sign in once in a Shell (for example `claude` or `codex login`), and the chat uses the
    same sign-in.
 
-Requirements: Android 8.0+ on an arm64 (almost every phone and tablet) or x86_64 device, and a
+Requirements: Android 8.0+ on an ARMv7, arm64 or x86_64 device, and a
 few GB of free space for Debian and the tools you install.
 
 **Automatic updates:** add the repo to [Obtainium](https://github.com/ImranR98/Obtainium) (badge
@@ -157,7 +138,7 @@ Other tools:
 - `tools/build-compat-shim.py` rebuilds the compatibility library preloaded into the guest (needs `pip install ziglang`)
 - `tools/editor/` is the code editor's source (`npm install && npm run build` writes `assets/editor/editor.js`)
 - `tools/make-file-icons.py` bundles the file tree's icons from the `material-icon-theme` npm package
-- `tools/promo-v2/` is the launch film (Remotion, real device footage) and `music.py`, its original soundtrack
+- `tools/launch/` contains the launch film renderer, Bash demo and original score
 - `tools/translations.py` writes the translated strings from one table
 - `app/src/main/assets/termfold-browser.js` is the agent side of the browser (command and MCP server); `termfold-browser-skill.md` is the guide installed for agents
 
@@ -175,9 +156,8 @@ Curious how it works? [How TermFold runs Debian and AI coding agents on Android 
 
 ## Limits
 
-- **Architecture:** the Debian image must match the CPU (arm64 or x86_64); there is no emulation.
-- **Not a VM.** It is the Android kernel with a translated filesystem: no `systemd`, kernel
-  modules or raw sockets. `apt`, compilers, language runtimes and full-screen TUIs all work.
+- **Architecture:** the Debian image must match the CPU (armhf, arm64 or x86_64); there is no emulation.
+- **Not a VM.** It is the Android kernel with a translated filesystem. The guest cannot boot `systemd`, load kernel modules or use raw sockets. PRoot adds overhead to filesystem-heavy tasks. A denied hard link becomes an independent copy, so editing one name will not update the other.
 - **Uninstalling (or clearing the app's data) deletes the Debian environment and your projects**,
   since they live in the app's storage. Push to git, or export projects to the device from Files,
   to keep a copy.

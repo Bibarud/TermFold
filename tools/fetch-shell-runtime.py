@@ -32,16 +32,12 @@ TERMUX_POOL = "https://packages.termux.dev/apt/termux-main/pool/main"
 # proot is built by Termux and is the only thing here that understands
 # Android's seccomp policy and the loader hand-off.
 PROOT_PKGS = {
-    "arm64-v8a": {
-        "proot": f"{TERMUX_POOL}/p/proot/proot_5.1.107.92_aarch64.deb",
-        "talloc": f"{TERMUX_POOL}/libt/libtalloc/libtalloc_2.4.3_aarch64.deb",
-        "shmem": f"{TERMUX_POOL}/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb",
-    },
-    "x86_64": {
-        "proot": f"{TERMUX_POOL}/p/proot/proot_5.1.107.92_x86_64.deb",
-        "talloc": f"{TERMUX_POOL}/libt/libtalloc/libtalloc_2.4.3_x86_64.deb",
-        "shmem": f"{TERMUX_POOL}/liba/libandroid-shmem/libandroid-shmem_0.7_x86_64.deb",
-    },
+    abi: {
+        "proot": f"{TERMUX_POOL}/p/proot/proot_5.1.107.105_{arch}.deb",
+        "talloc": f"{TERMUX_POOL}/libt/libtalloc/libtalloc_2.5.0_{arch}.deb",
+        "shmem": f"{TERMUX_POOL}/liba/libandroid-shmem/libandroid-shmem_0.7_{arch}.deb",
+    }
+    for abi, arch in (("arm64-v8a", "aarch64"), ("x86_64", "x86_64"), ("armeabi-v7a", "arm"))
 }
 
 # The official Debian 13 "trixie-slim" rootfs, taken from the debuerreotype artifacts repository
@@ -49,6 +45,10 @@ PROOT_PKGS = {
 # bytes that ship are exactly these.
 DEBIAN_ARTIFACTS = "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts"
 DEBIAN = {
+    "armeabi-v7a": (
+        "b0f3f8d58e227287884ef1a367c216e764de9de9",
+        "c720f3b38fb800619bf9fa0d867869c69ddd3a3f80e5316158c99a0cbe84f60f",
+    ),
     "arm64-v8a": (
         "ca011a8b1c3b259e4cbbf83bf6841f1fd5f497c1",
         "bd36565c0fdebaf0f3af5c3b4ce610ca085ced32e9e9da850d95912f5f18f47b",
@@ -167,15 +167,15 @@ def stage_native():
         dest = os.path.join(JNI, abi)
         os.makedirs(dest, exist_ok=True)
         cache = os.path.join(WORK, "debs")
-        proot_deb = download(urls["proot"], os.path.join(cache, f"proot-{abi}.deb"))
-        talloc_deb = download(urls["talloc"], os.path.join(cache, f"talloc-{abi}.deb"))
+        proot_deb = download(urls["proot"], os.path.join(cache, os.path.basename(urls["proot"])))
+        talloc_deb = download(urls["talloc"], os.path.join(cache, os.path.basename(urls["talloc"])))
         shmem_deb = download(urls["shmem"], os.path.join(cache, f"shmem-{abi}.deb"))
 
         bins = os.path.join(dest, "libproot.so")
         with open(bins, "wb") as f:
             f.write(deb_file(proot_deb, "bin/proot"))
         with open(os.path.join(dest, "libtalloc.so"), "wb") as f:
-            f.write(deb_file(talloc_deb, "lib/libtalloc.so.2.4.3"))
+            f.write(deb_file(talloc_deb, "lib/libtalloc.so.2.5.0"))
         with open(os.path.join(dest, "libandroid-shmem.so"), "wb") as f:
             f.write(deb_file(shmem_deb, "lib/libandroid-shmem.so"))
         # The loader is statically linked on purpose: it runs before any dynamic

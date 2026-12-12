@@ -1,5 +1,6 @@
 package com.termfold.app.ui.screens
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -119,7 +119,7 @@ fun FolderDetailScreen(
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp)),
+                    .clip(RectangleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -160,6 +160,8 @@ fun FolderDetailScreen(
                 end = if (wide) 26.dp else 16.dp,
             ),
         ) {
+            val numbers = folder.sessions.filter { it.acpAgentId.isBlank() }
+                .mapIndexed { index, session -> session.id to index + 1 }.toMap()
             items(folder.sessions, key = { it.id }) { session ->
                 val agent = registryAgents.firstOrNull { it.id == session.acpAgentId }
                 ListRow(
@@ -177,7 +179,7 @@ fun FolderDetailScreen(
                                 )
                             }
                         } else {
-                            SessionMarkCompact()
+                            SessionMarkCompact(numbers.getValue(session.id))
                         }
                     },
                     trailing = {
@@ -208,17 +210,13 @@ fun FolderDetailScreen(
 
 /** Session rows use the terminal mark without the folder tint. */
 @Composable
-private fun SessionMarkCompact() {
+private fun SessionMarkCompact(index: Int) {
     Box(
         modifier = Modifier.size(46.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = TermFoldIcons.Terminal,
-            contentDescription = null,
-            tint = Palette.Text,
-            modifier = Modifier.size(22.dp),
-        )
+        Text(index.toString().padStart(2, '0'), color = Palette.Accent,
+            fontFamily = com.termfold.app.ui.theme.Mono)
     }
 }
 
@@ -243,7 +241,6 @@ fun OptionsSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 onDismiss()
                                 action()
@@ -319,7 +316,6 @@ fun ActionRow(items: List<Pair<String, () -> Unit>>) {
                 modifier = Modifier
                     .weight(1f)
                     .height(44.dp)
-                    .clip(RoundedCornerShape(13.dp))
                     .background(Palette.Field)
                     .clickable(onClick = action),
                 contentAlignment = Alignment.Center,
