@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LinuxAppTest {
+    @Test fun desktopLinksPreserveDownloadsAndRejectUnsafeTargets() {
+        val url = "https://example.org/releases/rune-arm64.deb?v=2&x=a%20b#download"
+        assertEquals(url, desktopLink("TermFoldURL:$url")?.toASCIIString())
+        assertNull(desktopLink(url))
+        for (invalid in listOf("file:///etc/passwd", "intent://example.org", "http://example.org",
+            "https://good.org@bad.org", "https://bad.org:99999", "https:///empty",
+            "https://bad.org/\nlog", "https://bad.org/" + "x".repeat(4000))) {
+            assertNull(invalid, desktopLink("TermFoldURL:$invalid"))
+        }
+    }
+
     @Test fun firefoxModeOnlyForFirefoxLaunchers() {
         assertTrue(LinuxApp("firefox-esr","firefox-esr",true).firefox)
         assertFalse(LinuxApp("firefox-esr","bash",true).firefox)

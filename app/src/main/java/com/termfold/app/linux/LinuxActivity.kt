@@ -57,6 +57,11 @@ class LinuxActivity : android.app.Activity() {
 
 class LinuxWindowActivity : ComponentActivity() {
     private var display: Desktop? = null
+    private var pendingLink by mutableStateOf<java.net.URI?>(null)
+
+    fun requestLink(link: java.net.URI) {
+        if (hasWindowFocus() && pendingLink == null && !isFinishing) pendingLink = link
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val id = intent.getStringExtra("launcher")
@@ -64,6 +69,28 @@ class LinuxWindowActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TermFoldTheme {
+                pendingLink?.let { link ->
+                    AlertDialog(
+                        onDismissRequest = { pendingLink = null },
+                        shape = androidx.compose.ui.graphics.RectangleShape,
+                        title = { Text("Open ${link.host} on Android?") },
+                        text = { Text(link.toASCIIString(), Modifier.verticalScroll(rememberScrollState())) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                pendingLink = null
+                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(link.toASCIIString()))
+                                    .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+                                try {
+                                    startActivity(intent)
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    android.widget.Toast.makeText(this, "No browser available", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }) { Text("Open") }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingLink = null }) { Text("Cancel") } }
+                    )
+                }
                 if (!app.desktop) {
                     var sessions by remember { mutableStateOf(listOf(Session(app.id,app.bin,app.command,0))) }
                     val folder = Folder("apps-"+app.id, app.bin, File(ShellPaths.rootfsDir(this),"root").path,0,sessions)
@@ -303,7 +330,9 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
             if (closed) { p.outputStream.close(); return@coroutineScope }
             launch {
                 runCatching { p.inputStream.bufferedReader().forEachLine { if(it.isNotBlank()) {
-                    if (it.startsWith("TermFoldGL:")) {
+                    if (it.startsWith("TermFoldURL:")) {
+                        desktopLink(it)?.let { link -> post { if (!closed) host.requestLink(link) } }
+                    } else if (it.startsWith("TermFoldGL:")) {
                         android.util.Log.i("TermFoldGL",it.take(200))
                         if (it == "TermFoldGL: software") renderer?.destroy()
                     } else {

@@ -87,6 +87,8 @@ Each Linux launcher opens in its own Android task. Tap the same icon in Apps or 
 
 ## Troubleshoot Linux apps
 
+**OpenCode (Rune) updates.** If Rune's Update button reports `xdg-open exit status: 3`, install TermFold Mobile 2.4.5 or later and reopen Rune. Tap **Update**, review the HTTPS destination and choose **Open** to continue on Android. For a Debian package, download the matching architecture, close Rune and import the new `.deb` from **Apps → + Install → File**. Reuse the same package and executable to keep the existing launcher.
+
 Choose **Settings → Repair agent** to pick an ACP agent. When a package operation fails, a graphical app stops unexpectedly or TermFold detects a child process crash, tap **Ask repair agent**. Review the draft, remove any private details and press Send. No report is sent automatically. The agent runs in your Debian home directory and can access your Linux files. Use a trusted agent and review its proposed changes. Permission prompts depend on the agent.
 
 Firefox requests mobile sites by default on phones and desktop sites on tablets. To change this, open the sliders in Firefox’s TermFold toolbar, toggle **Request mobile sites**, then save and close the window with **×**. Reopen Firefox for the change to take effect. Individual sites decide which layout to serve.

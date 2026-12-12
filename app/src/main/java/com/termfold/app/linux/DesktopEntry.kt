@@ -197,3 +197,13 @@ internal fun keyboardPan(height: Int, overlap: Int, target: Int, margin: Int): I
     val clearance = minOf(margin, visible / 3)
     return (target + clearance - visible).coerceIn(0, covered)
 }
+
+// Guest output is untrusted. Require a normal HTTPS authority before offering Android handoff.
+internal fun desktopLink(line: String): java.net.URI? {
+    if (!line.startsWith("TermFoldURL:") || line.length > 4012) return null
+    val url = runCatching { java.net.URI(line.removePrefix("TermFoldURL:")) }.getOrNull() ?: return null
+    return url.takeIf {
+        it.scheme == "https" && it.host != null && it.rawUserInfo == null &&
+            (it.port == -1 || it.port in 1..65535)
+    }
+}

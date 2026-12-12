@@ -1,0 +1,1 @@
+OpenCode (Rune) can now open HTTPS update downloads on Android. Review the destination before opening. Install the downloaded .deb through Apps → + Install → File after closing Rune.

@@ -67,6 +67,19 @@ openbox --sm-disable --config-file "$dir/window.xml" >/dev/null 2>&1 &
 exec 3<&0
 cat <&3 >/dev/null &
 watcher=$!
+# Debian's generic xdg-open honours BROWSER even when the caller uses
+# /usr/bin/xdg-open directly and captures stdout (e.g. Rune's updater).
+# Keep requests local to this display and pass the URL as data, never shell code.
+if mkfifo "$dir/links"; then
+  cat > "$dir/browser" <<'EOF'
+#!/bin/bash
+[[ $# == 1 && $1 == https://* && $1 != *[[:space:]]* && ${#1} -le 4000 ]] || exit 1
+printf '\nTermFoldURL:%s\n' "$1" > "${0%/*}/links"
+EOF
+  chmod 700 "$dir/browser"
+  cat <> "$dir/links" &
+  export BROWSER="$dir/browser"
+fi
 # Scope the explicit, one-launch Firefox workaround to the browser process.
 client_env=()
 case "${bin##*/}" in
