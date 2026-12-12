@@ -27,9 +27,10 @@ TARGETS = {
 def main():
     for abi, target in TARGETS.items():
         out = os.path.join(ASSETS, f"compat-shim-{abi}.so")
+        flags = ["-Wl,-z,max-page-size=16384"] if abi == "x86_64" else []
         subprocess.run(
             [sys.executable, "-m", "ziglang", "cc", "-target", target, "-shared", "-fPIC",
-             "-O2", "-s", "-Wall", "-o", out, SOURCE, "-ldl"],
+             "-O2", "-s", "-Wall", *flags, "-o", out, SOURCE, "-ldl"],
             check=True,
         )
         print(f"  {out} ({os.path.getsize(out)} bytes)")
