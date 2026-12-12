@@ -43,7 +43,7 @@ class LinuxActivity : ComponentActivity() {
         setContent {
             TermFoldTheme {
                 if (!app.desktop) {
-                    var sessions by remember { mutableStateOf(listOf(Session(app.id,app.bin,app.bin,0))) }
+                    var sessions by remember { mutableStateOf(listOf(Session(app.id,app.bin,app.command,0))) }
                     val folder = Folder("apps-"+app.id, app.bin, File(ShellPaths.rootfsDir(this),"root").path,0,sessions)
                     TerminalScreen(folder,app.id,onNewShell={
                         val next=UUID.randomUUID().toString()
@@ -102,7 +102,7 @@ private class Desktop(val host: LinuxActivity, val app: LinuxApp, val status: (S
             }
             val log=java.util.concurrent.atomic.AtomicReference("")
             try {
-                val p=LinuxApps.process(context,"termfold-display.sh",number,guest,geometry,app.bin)
+                val p=LinuxApps.process(context,"termfold-display.sh",number,guest,geometry,app.command)
                 process=p
                 if (closed) { p.outputStream.close(); return@launch }
                 launch {

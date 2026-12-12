@@ -27,6 +27,10 @@ Recorded on an Android emulator running the development build. The signal meters
 
 ## Linux apps
 
+Choose **Apps → Import** to pick a local `.deb` or type 2 `.AppImage` from Android storage. Review the executable or launcher name, turn off **Graphical app** for terminal tools, then tap **Install**. Import only trusted files. Packages can run installation scripts and apps share access to your Debian files.
+
+Choose a build for the device’s Debian architecture. Most phones use **arm64**. A Debian package marked **all** can also be installed. An **amd64** or **x86_64** download needs an x86-64 device. AppImages are extracted inside TermFold and launched through `AppRun` without FUSE. Allow space for extraction. Missing dependencies and desktop tools may need a network connection. Removing an imported app leaves the original file in storage.
+
 Open **Apps** and select a suggestion, or tap **+ Install** and enter a Debian package and its executable. For example, install `x11-apps` with the executable `xclock`. Turn off **Graphical app** for terminal tools such as `htop`. Tap an installed app to open it, or **Pin** to request an Android home-screen shortcut.
 
 Apps run inside the same Debian environment and share its files. The first graphical install downloads X11, Openbox, fonts and Mesa. On the test emulator, xclock and dependencies downloaded 107 MB and used 438 MB once installed. Rendering depends on device access to a compatible Linux graphics driver. Expect software rendering on most phones. Apps that require privileged services, a particular GPU, audio devices or a full desktop may fail.

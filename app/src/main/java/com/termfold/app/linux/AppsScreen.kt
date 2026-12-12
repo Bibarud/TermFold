@@ -1,5 +1,7 @@
 package com.termfold.app.linux
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -16,6 +18,10 @@ import com.termfold.app.ui.theme.*
 fun AppsScreen() {
     val c = LocalContext.current
     val operation by LinuxApps.operation.collectAsState()
+    val local by LinuxApps.pending.collectAsState()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) LinuxApps.inspect(c, uri)
+    }
     val busy = operation != null
     val revision by LinuxApps.revision.collectAsState()
     var removing by remember { mutableStateOf<LinuxApp?>(null) }
@@ -25,7 +31,8 @@ fun AppsScreen() {
     LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding=PaddingValues(18.dp)) {
         item {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Linux apps", Modifier.weight(1f), color=Palette.Text, style=MaterialTheme.typography.titleLarge)
+                Text("Apps", Modifier.weight(1f), color=Palette.Text, style=MaterialTheme.typography.titleLarge)
+                TextButton({ picker.launch(arrayOf("*/*")) }, enabled=!busy) { Text("Import") }
                 Button({ edit=LinuxApp("","",true) }, enabled=!busy, shape=RectangleShape) { Text("+ Install") }
             }
             operation?.let { app ->
@@ -70,11 +77,36 @@ fun AppsScreen() {
     removing?.let { app ->
         val names = installed.filter { it.pkg == app.pkg }.joinToString { it.bin }
         AlertDialog(onDismissRequest={ removing=null },shape=RectangleShape,
-            title={ Text("Uninstall " + app.pkg + "?") },
-            text={ Text("Removes the Debian package and its launchers (" + names + "). Your files stay in place.") },
+            title={ Text("Uninstall " + (if (app.image) app.bin else app.pkg) + "?") },
+            text={ Text(if (app.image) "The original AppImage stays in storage."
+                else "Removes the Debian package and its launchers (" + names + "). Your files stay in place.") },
             dismissButton={ TextButton({ removing=null }) { Text("Cancel") } },
             confirmButton={ TextButton({ removing=null; LinuxApps.uninstall(c,app) },enabled=!busy) {
                 Text("Uninstall",color=Palette.Pink)
+            } })
+    }
+    local?.let { source ->
+        var bin by remember(source) { mutableStateOf(source.app.bin) }
+        var desktop by remember(source) { mutableStateOf(true) }
+        val app = source.app.copy(bin=bin.trim(), desktop=desktop)
+        AlertDialog(onDismissRequest={ LinuxApps.discard(source) }, shape=RectangleShape,
+            title={ Text(if (app.image) "Import AppImage" else "Install " + app.pkg) },
+            text={
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Text(source.name, maxLines=2, color=Palette.TextDim)
+                    OutlinedTextField(bin,{ bin=it },label={ Text(if (app.image) "Launcher name" else "Executable") },
+                        singleLine=true, shape=RectangleShape, isError=!app.valid)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Graphical app", Modifier.weight(1f))
+                        Switch(desktop,{ desktop=it })
+                    }
+                    Text("Only install files you trust. Apps can access your Debian files.",
+                        style=MaterialTheme.typography.bodySmall)
+                }
+            },
+            dismissButton={ TextButton({ LinuxApps.discard(source) }) { Text("Cancel") } },
+            confirmButton={ TextButton({ LinuxApps.install(c,app,source) }, enabled=app.valid && !busy) {
+                Text("Install")
             } })
     }
     edit?.let { initial ->

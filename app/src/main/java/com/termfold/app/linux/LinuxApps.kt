@@ -1,6 +1,7 @@
 package com.termfold.app.linux
 
 import android.content.Context
+import android.net.Uri
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -11,8 +12,10 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 
-internal data class LinuxApp(val pkg: String, val bin: String, val desktop: Boolean, val id: String = "") {
-    val valid get() = pkg.matches(Regex("[a-z0-9][a-z0-9.+-]{1,100}")) &&
+internal data class LinuxApp(val pkg: String, val bin: String, val desktop: Boolean, val id: String = "", val image: Boolean = false) {
+    val command get() = if (image) "/opt/termfold-images/$id/AppRun" else bin
+    val valid get() = (!image || (pkg == "image-$id" && id.matches(Regex("[0-9a-f-]{36}")))) &&
+        pkg.matches(Regex("[a-z0-9][a-z0-9.+-]{1,100}")) &&
         bin.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,100}"))
 }
 
@@ -42,7 +45,7 @@ internal object LinuxApps {
     private fun prefs(c: Context) = c.getSharedPreferences("linux_launchers", Context.MODE_PRIVATE)
     fun list(c: Context) = prefs(c).all.mapNotNull { (id, data) ->
         val parts = (data as? String)?.split('/') ?: return@mapNotNull null
-        if (parts.size == 3) LinuxApp(parts[0],parts[1],parts[2]=="desktop",id).takeIf { it.valid } else null
+        if (parts.size == 3) LinuxApp(parts[0],parts[1],parts[2].endsWith("desktop"),id,parts[2].startsWith("image-")).takeIf { it.valid } else null
     }.sortedBy { it.bin }
     val message = MutableStateFlow("")
     val operation = MutableStateFlow<LinuxApp?>(null)
@@ -69,23 +72,53 @@ internal object LinuxApps {
         }.start().also { if (script != "termfold-display.sh") it.outputStream.close() }
     }
 
-    fun install(context: Context, app: LinuxApp) = change(context, app, false)
+    val pending = MutableStateFlow<LocalPackage?>(null)
+
+    fun inspect(context: Context, uri: Uri) {
+        val c = context.applicationContext
+        if (pending.value != null || !operation.compareAndSet(null, LinuxApp("local", "Import", false))) return
+        message.value = ""
+        progress.value = PackageProgress("Reading file")
+        scope.launch {
+            try {
+                pending.value = LocalPackage.read(c, uri)
+            } catch (e: Exception) {
+                message.value = e.message ?: "Cannot read file."
+            } finally {
+                operation.value = null
+            }
+        }
+    }
+
+    fun discard(local: LocalPackage) {
+        if (pending.compareAndSet(local, null)) scope.launch { local.file.delete() }
+    }
+
+    fun install(context: Context, app: LinuxApp, local: LocalPackage? = null) =
+        change(context, app, false, local)
     fun uninstall(context: Context, app: LinuxApp) = change(context, app, true)
 
-    private fun change(context: Context, app: LinuxApp, remove: Boolean) {
+    private fun change(context: Context, app: LinuxApp, remove: Boolean, local: LocalPackage? = null) {
         if (!app.valid || !operation.compareAndSet(null, app)) return
         val c = context.applicationContext
+        if (local != null) pending.value = null
         message.value = ""
-        progress.value = PackageProgress(if (remove) "Uninstalling" else "Updating index")
+        progress.value = PackageProgress(when {
+            remove -> "Uninstalling"
+            local != null -> "Preparing"
+            else -> "Updating index"
+        })
         scope.launch {
             try {
                 val mode = if (app.desktop) "desktop" else "terminal"
                 val script = if (remove) "termfold-app-remove.sh" else "termfold-app-install.sh"
-                val p = process(c, script, app.pkg, app.bin, mode)
+                val p = process(c, script, app.pkg, app.bin, mode, local?.path.orEmpty(),
+                    if (app.image) app.id else "", (local?.offset ?: 0L).toString())
                 val tail = ArrayDeque<String>()
                 p.inputStream.bufferedReader().forEachLine { line ->
                     val step = PackageProgress.parse(line)
-                    if (step != null) progress.value = step
+                    if (line == "Extracting AppImage") progress.value = PackageProgress(line)
+                    else if (step != null) progress.value = step
                     else if (line.isNotBlank()) {
                         tail.addLast(line.take(220))
                         if (tail.size > 5) tail.removeFirst()
@@ -93,20 +126,24 @@ internal object LinuxApps {
                 }
                 check(p.waitFor() == 0) { tail.joinToString("\n").ifBlank { "Package operation failed" } }
                 if (remove) {
-                    val ids = list(c).filter { it.pkg == app.pkg }.map { it.id }
+                    val ids = list(c).filter { it.pkg == app.pkg && it.image == app.image }.map { it.id }
                     val editor = prefs(c).edit()
                     ids.forEach { editor.remove(it) }
                     editor.apply()
                     runCatching { c.getSystemService(ShortcutManager::class.java)?.disableShortcuts(ids) }
                         .onFailure { message.value = "Remove the shortcut from your home screen." }
                 } else {
-                    val id = list(c).firstOrNull { it.bin == app.bin }?.id ?: UUID.randomUUID().toString()
-                    prefs(c).edit().putString(id, "${app.pkg}/${app.bin}/$mode").apply()
+                    val id = if (app.image) app.id else list(c).firstOrNull {
+                        !it.image && it.bin == app.bin && it.pkg == app.pkg
+                    }?.id ?: UUID.randomUUID().toString()
+                    val type = if (app.image) "image-$mode" else mode
+                    prefs(c).edit().putString(id, "${app.pkg}/${app.bin}/$type").apply()
                 }
                 revision.value++
             } catch (e: Exception) {
                 message.value = e.message ?: "Package operation failed"
             } finally {
+                local?.file?.delete()
                 operation.value = null
             }
         }

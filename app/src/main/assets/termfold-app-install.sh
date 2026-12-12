@@ -11,10 +11,52 @@ for tool in groupadd useradd; do
   fi
   ln -sf "/usr/local/lib/termfold/shadow-lite/$tool" "/usr/sbin/$tool"
 done
-apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update
+local_file=${4:-}
+image_id=${5:-}
 deps=()
 if [ "$3" = desktop ]; then
   deps=(tigervnc-standalone-server xauth openbox dbus-x11 fonts-dejavu-core libgl1-mesa-dri)
 fi
-apt-get -o APT::Status-Fd=1 -y --no-install-recommends --no-remove -o Dpkg::Options::=--force-confold install "$1" "${deps[@]}"
+if [ -n "$image_id" ]; then
+  [[ "$image_id" =~ ^[a-f0-9-]{36}$ && "$6" =~ ^[0-9]+$ ]] || exit 1
+  deps+=(squashfs-tools)
+fi
+install_packages() {
+  apt-get -o APT::Status-Fd=1 -y --no-install-recommends --no-remove -o Dpkg::Options::=--force-confold install "$@"
+}
+if [ -z "$local_file" ]; then
+  apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update
+  install_packages "$1" "${deps[@]}"
+else
+  [[ "$local_file" =~ ^/tmp/tf-import-[0-9]+\.deb$ ]] || exit 1
+  missing=()
+  for dep in "${deps[@]}"; do
+    if ! dpkg-query -W -f='${db:Status-Status}' "$dep" 2>/dev/null | grep -qx installed; then
+      missing+=("$dep")
+    fi
+  done
+  deps=("${missing[@]}")
+  if [ -z "$image_id" ]; then
+    [ "$(dpkg-deb -f "$local_file" Package)" = "$1" ] || exit 1
+    deps=("$local_file" "${deps[@]}")
+  fi
+  if [ "${#deps[@]}" -gt 0 ]; then
+    if ! compgen -G '/var/lib/apt/lists/*_Packages*' >/dev/null &&
+       ! apt-get -s --no-install-recommends --no-remove install "${deps[@]}" >/dev/null 2>&1; then
+      apt-get -o Acquire::Retries=2 update
+    fi
+    install_packages "${deps[@]}"
+  fi
+  if [ -n "$image_id" ]; then
+    dir="/opt/termfold-images/$image_id"
+    mkdir -p /opt/termfold-images
+    [ ! -e "$dir" ] || exit 1
+    trap 'rm -rf -- "$dir"' EXIT
+    echo "Extracting AppImage"
+    unsquashfs -no-progress -processors 2 -no-xattrs -offset "$6" -dest "$dir" "$local_file"
+    [ -f "$dir/AppRun" ] && [ -x "$dir/AppRun" ] || { echo "Missing executable AppRun."; exit 1; }
+    trap - EXIT
+    exit 0
+  fi
+fi
 type -P "$2" || { echo "Installed $1. Check the executable name and try again."; exit 1; }

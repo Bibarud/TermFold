@@ -1,0 +1,1 @@
+Choose Apps → Import to install local .deb packages and type 2 AppImages from Android storage. Review the launcher, choose graphical or terminal mode, and check architecture compatibility before installation. The original download stays in storage.

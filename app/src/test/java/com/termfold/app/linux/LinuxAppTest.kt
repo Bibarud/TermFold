@@ -11,6 +11,35 @@ class LinuxAppTest {
         assertNull(PackageProgress.parse("Installed xclock"))
     }
 
+    @Test fun validatesTypeTwoImagesBeforeExtraction() {
+        val file = java.io.File.createTempFile("test-image", ".AppImage")
+        try {
+            val bytes = java.nio.ByteBuffer.allocate(256).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            bytes.putInt(0, 0x464c457f).put(4, 2).put(5, 1).putShort(8, 0x4941).put(10, 2)
+            bytes.putShort(18, 183).putLong(40, 64L).putShort(58, 64).putShort(60, 1)
+            bytes.putInt(128, 0x73717368)
+            file.writeBytes(bytes.array())
+            assertEquals(128L, appImageOffset(file, "arm64"))
+            assertTrue(runCatching { appImageOffset(file, "amd64") }.isFailure)
+            bytes.putLong(40, Long.MAX_VALUE)
+            file.writeBytes(bytes.array())
+            assertTrue(runCatching { appImageOffset(file, "arm64") }.isFailure)
+            file.writeText("not an image")
+            assertTrue(runCatching { appImageOffset(file, "arm64") }.isFailure)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun imageCommandUsesOnlyTheGeneratedId() {
+        val id = "01234567-89ab-cdef-abcd-123456789012"
+        val app = LinuxApp("image-$id", "Demo", true, id, image = true)
+        assertTrue(app.valid)
+        assertEquals("/opt/termfold-images/$id/AppRun", app.command)
+        assertFalse(app.copy(id = "../other").valid)
+        assertFalse(app.copy(pkg = "bash").valid)
+    }
+
     @Test fun acceptsDebianPackageAndSeparateExecutableNames() {
         assertTrue(LinuxApp("x11-apps", "xclock", true).valid)
         assertTrue(LinuxApp("g++", "g++", false).valid)
