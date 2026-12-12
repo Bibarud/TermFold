@@ -97,7 +97,7 @@ Use the sliders in the Linux window to enable the microphone or camera for that 
 
 Choose **Settings → Repair agent** to pick an ACP agent. When a package operation fails, a graphical app stops unexpectedly or TermFold detects a child process crash, tap **Ask repair agent**. Review the draft, remove any private details and press Send. No report is sent automatically. The agent runs in your Debian home directory and can access your Linux files. Use a trusted agent and review its proposed changes. Permission prompts depend on the agent.
 
-Open the sparkle icon in a Linux window and choose **Auto-test** with an image-capable agent. Save your work first. When the agent ends a response with `[test-app]`, TermFold can restart the app and send its Linux window or startup error back automatically. This stops after three checks, when you turn it off or when you leave the session. A window can contain private data.
+Enable **Settings → Auto-test** once for all Linux apps. It is off by default and stays set across restarts. Save your work before starting a repair. When an image-capable repair agent ends a response with `[test-app]`, TermFold can restart the app under repair and send its Linux window or startup error back automatically. Each foreground repair session allows up to three automatic checks. A window can contain private data. Turn the switch off in Settings to stop automatic checks across all apps.
 
 For manual checks, **Restart & test** launches the app again. **Check window** captures the current Linux display without restarting it. Review the preview before sharing it. A blank window or failed launch produces a diagnostic instead. A screenshot can show that an app opened, but you still need to test playback and other interactions.
 

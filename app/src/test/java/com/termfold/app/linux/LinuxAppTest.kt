@@ -14,12 +14,13 @@ class LinuxAppTest {
         assertFalse(requestedTest(emptyList()))
         val ready = com.termfold.app.acp.AcpUiState(
             phase = com.termfold.app.acp.AcpPhase.READY, acceptsImages = true, items = listOf(reply))
-        assertEquals(1L, autoRequest(ready, null, 3))
-        assertNull(autoRequest(ready, 1L, 2))
-        assertNull(autoRequest(ready, null, 0))
-        assertNull(autoRequest(ready.copy(agentBusy = true), null, 3))
-        assertNull(autoRequest(ready.copy(restoring = true), null, 3))
-        assertNull(autoRequest(ready.copy(acceptsImages = false), null, 3))
+        assertEquals(1L, autoRequest(ready, null, 3, enabled = true))
+        assertNull(autoRequest(ready, null, 3, enabled = false))
+        assertNull(autoRequest(ready, 1L, 2, enabled = true))
+        assertNull(autoRequest(ready, null, 0, enabled = true))
+        assertNull(autoRequest(ready.copy(agentBusy = true), null, 3, enabled = true))
+        assertNull(autoRequest(ready.copy(restoring = true), null, 3, enabled = true))
+        assertNull(autoRequest(ready.copy(acceptsImages = false), null, 3, enabled = true))
     }
 
     @Test fun retestErrorsAreRedactedBeforeReview() {

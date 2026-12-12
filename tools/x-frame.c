@@ -143,12 +143,18 @@ int main(int argc, char **argv) {
   XDamageCreate(d, root, 0);  // RawRectangles, coalesced below before capture.
   XSync(d, 0);
   int top = 0, bottom = h;
+  int waiting_for_paint = 0;
   struct timespec deadline = {0};
   for (;;) {
     if (top >= bottom && !XPending(d)) {
       struct pollfd fds[2] = {{XConnectionNumber(d), POLLIN, 0},
                               {sock, POLLIN, 0}};
-      if (poll(fds, 2, -1) < 0 || fds[1].revents) break;
+      // The RFB channel only carries a 1x1 cursor update in shared mode.
+      // While the viewer is waiting for first paint, recover missed XDamage
+      // notifications with a full read. Return to event-only capture afterwards.
+      int ready = poll(fds, 2, waiting_for_paint ? 500 : -1);
+      if (ready < 0 || fds[1].revents) break;
+      if (!ready) { top = 0; bottom = h; }
     }
     if (deadline.tv_sec)
       clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, 0);
@@ -181,6 +187,7 @@ int main(int argc, char **argv) {
     uint8_t msg[4] = {top >> 8, top, lines >> 8, lines}, ack;
     if (write(sock, msg, sizeof msg) != sizeof msg || read(sock, &ack, 1) != 1)
       break;
+    waiting_for_paint = ack == 2;
     top = h;
     bottom = 0;
   }

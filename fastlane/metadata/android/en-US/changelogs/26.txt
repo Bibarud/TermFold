@@ -1,0 +1,2 @@
+Auto-test now lives in Settings beside Repair agent. One switch controls automatic checks for all Linux desktop apps. Manual window checks remain available in each repair chat.
+OpenCode Rune refreshes its window during startup to reduce black screens before the first tap.

@@ -335,6 +335,7 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
     @Volatile private var closed=false
     @Volatile private var renderer: Process? = null
     @Volatile private var frame: Framebuffer?=null
+    private val rune = entry.executable.substringAfterLast('/') == "opencode-rune"
 
     private suspend fun startRenderer(dir: File) {
         val libs = context.applicationInfo.nativeLibraryDir
@@ -482,10 +483,22 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
             // Repaint during startup even if the user has not touched the screen yet.
             launch {
                 runCatching {
-                    for (ms in listOf(500L, 1200L, 2400L)) {
-                        delay(ms)
+                    val attempts = if (rune) 5 else 3
+                    for (step in 0 until attempts) {
+                        delay(if (rune) 2000L + step * 1000L else when (step) { 0 -> 500L; 1 -> 1200L; else -> 2400L })
                         if (closed) break
-                        fb.request(false)
+                        if (rune) {
+                            if (!starting) break
+                            // Rune can park its first render even with pointer motion.
+                            // A bare Shift wakes its event loop without typing or clicking.
+                            synchronized(fb) {
+                                if (starting && !closed) {
+                                    fb.key(0xffe1, true)
+                                    fb.key(0xffe1, false)
+                                }
+                            }
+                        }
+                        if (!rune || !fb.shared) fb.request(false)
                     }
                 }
             }
@@ -578,7 +591,7 @@ private class Desktop(val host: LinuxWindowActivity, val entry: DesktopEntry, va
                         android.util.Log.i("TermFoldGL", "Shared display active")
                         first = false
                     }
-                    output.write(1) // Allow capture to overlap presentation.
+                    output.write(if (rune && starting) 2 else 1)
                     present()
                 }
             }

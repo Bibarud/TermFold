@@ -13,6 +13,9 @@ import java.io.ByteArrayOutputStream
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +36,20 @@ import com.termfold.app.ui.screens.AgentSessionScreen
 import com.termfold.app.ui.theme.*
 
 private const val PREFS = "linux_repair"
+private const val AUTO_TEST = "auto_test"
+private const val MAX_CHECKS = 3
+
+// Settings and Linux windows run in separate activities, sometimes side by side.
+@Composable
+private fun autoTestSetting(prefs: android.content.SharedPreferences): State<Boolean> =
+    produceState(prefs.getBoolean(AUTO_TEST, false), prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { store, key ->
+            if (key == AUTO_TEST || key == null) value = store.getBoolean(AUTO_TEST, false)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        value = prefs.getBoolean(AUTO_TEST, false)
+        awaitDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 private val childFailure = Regex("""(?i)(exited on signal (?:6|7|11)\b|segmentation fault|fatal error:|uncaught exception|renderer process (?:crashed|gone)|MOZ_CRASH)""")
 internal fun isChildFailure(line: String) = childFailure.containsMatchIn(line)
 
@@ -63,6 +80,17 @@ internal fun RepairPreference() {
         Text(name ?: "Off",color=Palette.TextDim)
     }
     if (choose) AgentPicker({ choose=false }) { name=it?.name; choose=false }
+    val enabled by autoTestSetting(prefs)
+    Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) {
+        prefs.edit().putBoolean(AUTO_TEST, it).apply()
+    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text("Auto-test", color = Palette.Text)
+            Text("Let the repair agent restart any Linux app under repair and receive its window or error up to three times per session.",
+                color = Palette.TextDim, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = enabled, onCheckedChange = null)
+    }
 }
 
 @Composable
@@ -108,8 +136,8 @@ internal const val VISUAL_TEST = "After a change, request a real launcher test b
 internal fun requestedTest(items: List<AcpItem>): Boolean =
     (items.lastOrNull() as? AcpItem.AgentText)?.text?.trimEnd()?.endsWith("[test-app]") == true
 
-internal fun autoRequest(state: AcpUiState, previous: Long?, remaining: Int): Long? {
-    if (remaining <= 0 || !state.canSwitch || !state.acceptsImages || !requestedTest(state.items)) return null
+internal fun autoRequest(state: AcpUiState, previous: Long?, remaining: Int, enabled: Boolean): Long? {
+    if (!enabled || remaining <= 0 || !state.canSwitch || !state.acceptsImages || !requestedTest(state.items)) return null
     return state.items.last().id.takeUnless { it == previous }
 }
 
@@ -155,17 +183,13 @@ private fun Verification(client: AcpClient, state: AcpUiState, app: String, erro
     var confirm by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var review by remember { mutableStateOf(false) }
-    var optIn by remember { mutableStateOf(false) }
-    var remaining by remember { mutableIntStateOf(0) }
+    val prefs = LocalContext.current.getSharedPreferences(PREFS, 0)
+    val enabled by autoTestSetting(prefs)
+    var remaining by remember(client) { mutableIntStateOf(MAX_CHECKS) }
     var previous by remember { mutableStateOf<Long?>(null) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) remaining = 0
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
+    val lifecycleState by lifecycle.currentStateAsState()
+    val resumed = lifecycleState == androidx.lifecycle.Lifecycle.State.RESUMED
     val latestError by rememberUpdatedState(error)
     suspend fun share(image: Bitmap?, diagnostic: String, request: Long? = null): Boolean {
         val attachment = image?.let { withContext(Dispatchers.Default) {
@@ -175,7 +199,7 @@ private fun Verification(client: AcpClient, state: AcpUiState, app: String, erro
         } }
         val current = client.state.value
         if (!current.canSwitch || (image != null && (!current.acceptsImages || attachment == null))) return false
-        if (request != null && (remaining == 0 || current.items.lastOrNull()?.id != request ||
+        if (request != null && (!prefs.getBoolean(AUTO_TEST, false) || current.items.lastOrNull()?.id != request ||
                 !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))) return false
         if (image != null && latestError.isNotBlank()) return false
         val prompt = if (attachment == null)
@@ -184,33 +208,35 @@ private fun Verification(client: AcpClient, state: AcpUiState, app: String, erro
         client.send(prompt,listOfNotNull(attachment))
         return true
     }
-    fun run(restart: Boolean, request: Long? = null) {
+    fun run(restart: Boolean) {
         scope.launch {
             checking = true
             preview = null
             try {
                 preview = test(restart)
-                val report = repairDetail(latestError).ifBlank { "No app content detected. Startup is unverified." }
-                if (request != null && share(preview, report, request)) {
-                    remaining--
-                    preview = null
-                } else review = true
+                review = true
             } finally { checking = false }
         }
     }
-    val request = autoRequest(state,previous,remaining)
-    LaunchedEffect(request, checking, review, confirm) {
-        if (request != null && !checking && !review && !confirm &&
-            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-            previous = request
-            run(true, request)
-        }
+    // Cancel an in-flight capture if Settings changes or the repair window loses foreground.
+    // Never replay an old request when returning to a paused conversation.
+    val last = state.items.lastOrNull()?.id
+    LaunchedEffect(enabled, resumed, last, state.canSwitch, state.acceptsImages) {
+        if (!state.canSwitch || !requestedTest(state.items)) return@LaunchedEffect
+        val request = autoRequest(state, previous, remaining, enabled && resumed)
+        previous = last
+        if (request == null || checking || review || confirm || !prefs.getBoolean(AUTO_TEST, false)) return@LaunchedEffect
+        checking = true
+        remaining--
+        try {
+            val image = test(true)
+            val report = repairDetail(latestError).ifBlank { "No app content detected. Startup is unverified." }
+            if (!share(image, report, request)) {
+                preview = image
+                review = true
+            }
+        } finally { checking = false }
     }
-    if (optIn) AlertDialog(onDismissRequest = { optIn = false }, shape = RectangleShape,
-        title = { Text("Auto-test $app?") },
-        text = { Text("Save your work first. This agent can restart the app up to three times and receive its window images or errors automatically. Leaving this session turns it off.") },
-        confirmButton = { TextButton({ optIn = false; remaining = 3 }) { Text("Enable") } },
-        dismissButton = { TextButton({ optIn = false }) { Text("Cancel") } })
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (checking) {
             LinearProgressIndicator(Modifier.weight(1f))
@@ -220,8 +246,6 @@ private fun Verification(client: AcpClient, state: AcpUiState, app: String, erro
             }
             if (error.isBlank()) TextButton({ run(false) }) { Text("Check window") }
         }
-        if (remaining > 0) TextButton({ remaining = 0 }) { Text("Stop auto ($remaining)") }
-        else if (!checking && state.acceptsImages) TextButton({ optIn = true }) { Text("Auto-test") }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, shape = RectangleShape,
         title = { Text("Restart $app?") },
