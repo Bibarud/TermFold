@@ -223,7 +223,9 @@ fun TerminalScreen(
             if (closing) {
                 fun stop(delete: Boolean) {
                     closing = false
-                    val next = running.firstOrNull { it != active }
+                    val next = windows.firstOrNull {
+                        it != active && TerminalHost.sessionFor(TerminalHost.sessionKey(folder.id, it.id))?.isRunning == true
+                    }
                     TerminalHost.closeSession(sessionKey)
                     if (next == null) onBack() else focus(next.id)
                     if (delete) onDeleteShell?.invoke(active.id, next?.id)

@@ -391,6 +391,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return sessionId
     }
 
+    fun editSession(folderId: String, original: Session, name: String, command: String, agent: String) {
+        val updated = original.copy(
+            id = if (original.acpAgentId == agent) original.id else Ids.new(),
+            name = name, command = command, acpAgentId = agent,
+        )
+        viewModelScope.launch {
+            store.update { data ->
+                data.copy(folders = data.folders.map { folder ->
+                    if (folder.id != folderId) folder
+                    else folder.copy(sessions = folder.sessions.map { if (it.id == original.id) updated else it })
+                })
+            }
+        }
+    }
+
     fun removeSession(folderId: String, sessionId: String) {
         viewModelScope.launch {
             store.update { data ->

@@ -15,9 +15,12 @@ import com.termfold.app.ui.theme.*
 @Composable
 fun AppsScreen() {
     val c = LocalContext.current
-    val busy by LinuxApps.installing.collectAsState()
+    val operation by LinuxApps.operation.collectAsState()
+    val busy = operation != null
+    val revision by LinuxApps.revision.collectAsState()
+    var removing by remember { mutableStateOf<LinuxApp?>(null) }
     val status by LinuxApps.message.collectAsState()
-    val installed = remember(busy,c) { LinuxApps.list(c) }
+    val installed = remember(revision,c) { LinuxApps.list(c) }
     var edit by remember { mutableStateOf<LinuxApp?>(null) }
     LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding=PaddingValues(18.dp)) {
         item {
@@ -25,20 +28,36 @@ fun AppsScreen() {
                 Text("Linux apps", Modifier.weight(1f), color=Palette.Text, style=MaterialTheme.typography.titleLarge)
                 Button({ edit=LinuxApp("","",true) }, enabled=!busy, shape=RectangleShape) { Text("+ Install") }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=14.dp))
-            if (status.isNotEmpty()) Text(status,Modifier.padding(vertical=12.dp),color=Palette.TextDim,style=MaterialTheme.typography.bodySmall)
+            operation?.let { app ->
+                val step by LinuxApps.progress.collectAsState()
+                val fraction = step.fraction
+                Row(Modifier.padding(top=20.dp,bottom=8.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Text(app.bin, Modifier.weight(1f), color=Palette.Text, maxLines=1)
+                    Text(step.stage + (fraction?.let { "  " + (it*100).toInt() + "%" } ?: ""),
+                        color=Palette.Accent, style=MaterialTheme.typography.labelMedium)
+                }
+                val bar = Modifier.fillMaxWidth().padding(bottom=14.dp)
+                if (fraction == null) LinearProgressIndicator(bar)
+                else LinearProgressIndicator(progress={ fraction }, modifier=bar)
+            }
+            if (status.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(status,Modifier.weight(1f).padding(vertical=12.dp),color=Palette.Pink,style=MaterialTheme.typography.bodySmall)
+                IconButton({ LinuxApps.message.value = "" }) { Icon(TermFoldIcons.Close,"Dismiss",tint=Palette.Text) }
+            }
         }
         items(installed,key={it.id}) { app ->
-            Row(Modifier.fillMaxWidth().clickable { c.startActivity(LinuxApps.intent(c,app)) }.heightIn(min=62.dp),
+            Row(Modifier.fillMaxWidth().clickable(enabled=operation?.pkg != app.pkg) { c.startActivity(LinuxApps.intent(c,app)) }.heightIn(min=62.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Icon(if (app.desktop) TermFoldIcons.Grid else TermFoldIcons.Terminal,null,tint=Palette.Accent)
                 Text(app.bin,Modifier.weight(1f).padding(horizontal=14.dp),color=Palette.Text)
-                TextButton({ LinuxApps.pin(c,app) }) { Text("Pin") }
-                Icon(TermFoldIcons.ChevronRight,"Open",tint=Palette.TextDim)
+                TextButton({ LinuxApps.pin(c,app) },enabled=!busy) { Text("Pin") }
+                IconButton({ removing=app }, enabled=!busy) {
+                    Icon(TermFoldIcons.Trash,"Uninstall " + app.bin,tint=Palette.TextDim)
+                }
             }
         }
         item { Text("Discover",Modifier.padding(top=30.dp,bottom=12.dp),color=Palette.Text,style=MaterialTheme.typography.titleMedium) }
-        items(LinuxApps.suggestions.filter { app -> installed.none { it.bin==app.bin } }) { app ->
+        items(LinuxApps.suggestions.filter { app -> operation?.bin != app.bin && installed.none { it.bin==app.bin } }) { app ->
             Row(Modifier.fillMaxWidth().clickable(enabled=!busy) { edit=app }.heightIn(min=56.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Icon(if(app.desktop) TermFoldIcons.Grid else TermFoldIcons.Terminal,null,tint=Palette.TextDim)
@@ -47,6 +66,16 @@ fun AppsScreen() {
             }
             HorizontalDivider(color=Palette.BorderSoft)
         }
+    }
+    removing?.let { app ->
+        val names = installed.filter { it.pkg == app.pkg }.joinToString { it.bin }
+        AlertDialog(onDismissRequest={ removing=null },shape=RectangleShape,
+            title={ Text("Uninstall " + app.pkg + "?") },
+            text={ Text("Removes the Debian package and its launchers (" + names + "). Your files stay in place.") },
+            dismissButton={ TextButton({ removing=null }) { Text("Cancel") } },
+            confirmButton={ TextButton({ removing=null; LinuxApps.uninstall(c,app) },enabled=!busy) {
+                Text("Uninstall",color=Palette.Pink)
+            } })
     }
     edit?.let { initial ->
         var pkg by remember { mutableStateOf(initial.pkg) }

@@ -16,5 +16,5 @@ deps=()
 if [ "$3" = desktop ]; then
   deps=(tigervnc-standalone-server xauth openbox dbus-x11 fonts-dejavu-core libgl1-mesa-dri)
 fi
-apt-get -y --no-install-recommends --no-remove -o Dpkg::Options::=--force-confold install "$1" "${deps[@]}"
+apt-get -o APT::Status-Fd=1 -y --no-install-recommends --no-remove -o Dpkg::Options::=--force-confold install "$1" "${deps[@]}"
 type -P "$2" || { echo "Installed $1. Check the executable name and try again."; exit 1; }

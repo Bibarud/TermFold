@@ -17,6 +17,7 @@ enum class SessionPreset(
     OPENCODE(R.string.session_preset_opencode, "opencode"),
     PI(R.string.session_preset_pi, "pi"),
     CLAUDE(R.string.session_preset_claude, "claude"),
+    AGY(R.string.session_preset_agy, "agy"),
     CUSTOM(R.string.session_preset_custom, ""),
 }
 

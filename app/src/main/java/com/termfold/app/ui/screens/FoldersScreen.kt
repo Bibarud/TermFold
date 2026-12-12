@@ -426,7 +426,7 @@ fun PresetChips(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+            .horizontalScroll(rememberScrollState(if (selectedIndex >= labels.size - 2) Int.MAX_VALUE else 0)),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         labels.forEachIndexed { index, label ->

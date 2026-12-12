@@ -9,12 +9,26 @@ import com.termfold.app.R
 import com.termfold.app.shell.ProotCommand
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import java.io.File
 import java.util.UUID
 
 internal data class LinuxApp(val pkg: String, val bin: String, val desktop: Boolean, val id: String = "") {
     val valid get() = pkg.matches(Regex("[a-z0-9][a-z0-9.+-]{1,100}")) &&
         bin.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,100}"))
+}
+
+internal data class PackageProgress(val stage: String, val fraction: Float? = null) {
+    companion object {
+        fun parse(line: String): PackageProgress? {
+            val parts = line.split(':', limit = 4)
+            val stage = when (parts.first()) {
+                "dlstatus" -> "Downloading"
+                "pmstatus" -> "Installing"
+                else -> return null
+            }
+            val number = parts.getOrNull(2)?.toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            return PackageProgress(stage, number.coerceIn(0f, 100f) / 100f)
+        }
+    }
 }
 
 internal object LinuxApps {
@@ -31,7 +45,9 @@ internal object LinuxApps {
         if (parts.size == 3) LinuxApp(parts[0],parts[1],parts[2]=="desktop",id).takeIf { it.valid } else null
     }.sortedBy { it.bin }
     val message = MutableStateFlow("")
-    val installing = MutableStateFlow(false)
+    val operation = MutableStateFlow<LinuxApp?>(null)
+    val progress = MutableStateFlow(PackageProgress("Preparing"))
+    val revision = MutableStateFlow(0)
     fun intent(c: Context, app: LinuxApp) = Intent(c, LinuxActivity::class.java)
         .setAction(Intent.ACTION_MAIN).putExtra("launcher", app.id)
     fun pin(c: Context, app: LinuxApp) {
@@ -53,30 +69,45 @@ internal object LinuxApps {
         }.start().also { if (script != "termfold-display.sh") it.outputStream.close() }
     }
 
-    fun install(context: Context, app: LinuxApp) {
-        if (!app.valid || !installing.compareAndSet(false,true)) return
+    fun install(context: Context, app: LinuxApp) = change(context, app, false)
+    fun uninstall(context: Context, app: LinuxApp) = change(context, app, true)
+
+    private fun change(context: Context, app: LinuxApp, remove: Boolean) {
+        if (!app.valid || !operation.compareAndSet(null, app)) return
         val c = context.applicationContext
-        message.value = "Preparing " + app.pkg
+        message.value = ""
+        progress.value = PackageProgress(if (remove) "Uninstalling" else "Updating index")
         scope.launch {
             try {
                 val mode = if (app.desktop) "desktop" else "terminal"
-                val p = process(c,"termfold-app-install.sh",app.pkg,app.bin,mode)
+                val script = if (remove) "termfold-app-remove.sh" else "termfold-app-install.sh"
+                val p = process(c, script, app.pkg, app.bin, mode)
                 val tail = ArrayDeque<String>()
                 p.inputStream.bufferedReader().forEachLine { line ->
-                    if (line.isNotBlank()) {
+                    val step = PackageProgress.parse(line)
+                    if (step != null) progress.value = step
+                    else if (line.isNotBlank()) {
                         tail.addLast(line.take(220))
                         if (tail.size > 5) tail.removeFirst()
-                        message.value = tail.last()
                     }
                 }
-                check(p.waitFor()==0) { tail.joinToString("\n").ifBlank { "Package installation failed" } }
-                val id = list(c).firstOrNull { it.bin==app.bin }?.id ?: UUID.randomUUID().toString()
-                prefs(c).edit().putString(id, "${app.pkg}/${app.bin}/$mode").apply()
-                message.value = "Installed " + app.bin
+                check(p.waitFor() == 0) { tail.joinToString("\n").ifBlank { "Package operation failed" } }
+                if (remove) {
+                    val ids = list(c).filter { it.pkg == app.pkg }.map { it.id }
+                    val editor = prefs(c).edit()
+                    ids.forEach { editor.remove(it) }
+                    editor.apply()
+                    runCatching { c.getSystemService(ShortcutManager::class.java)?.disableShortcuts(ids) }
+                        .onFailure { message.value = "Remove the shortcut from your home screen." }
+                } else {
+                    val id = list(c).firstOrNull { it.bin == app.bin }?.id ?: UUID.randomUUID().toString()
+                    prefs(c).edit().putString(id, "${app.pkg}/${app.bin}/$mode").apply()
+                }
+                revision.value++
             } catch (e: Exception) {
-                message.value = e.message ?: "Installation failed"
+                message.value = e.message ?: "Package operation failed"
             } finally {
-                installing.value = false
+                operation.value = null
             }
         }
     }

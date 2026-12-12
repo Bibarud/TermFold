@@ -291,6 +291,11 @@ object TermFoldIcons {
         )
     }
 
+    val Keyboard: ImageVector by lazy {
+        stroked("Keyboard", "M2,5 H22 V19 H2 Z", "M5,9 h1 M9,9 h1 M13,9 h1 M17,9 h1",
+            "M5,12 h1 M9,12 h1 M13,12 h1 M17,12 h1", "M8,15.5 H16", width = 1.6f)
+    }
+
     /** A cross: remove an attachment, dismiss. */
     val Close: ImageVector by lazy {
         stroked("Close", "M7,7 L17,17", "M17,7 L7,17", width = 2f)

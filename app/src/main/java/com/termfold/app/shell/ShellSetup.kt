@@ -62,12 +62,8 @@ object ShellSetup {
             CLIS.forEach { (bin, pkg) ->
                 writeExecutable(File(rootfs, "usr/local/bin/$bin"), standIn(bin, pkg))
             }
-            // Google Antigravity's ACP server cannot run here (see AcpRegistry); drop its
-            // download (about 1 GB) and TermFold's experimental adapter if an earlier build left them.
-            listOf("opt/acp/antigravity-acp", "usr/local/lib/termfold/agy-acp.js", "root/.termfold/agy-sessions.json")
-                .map { File(rootfs, it) }
-                .filter { it.exists() }
-                .forEach { it.deleteRecursively() }
+            val agy = context.assets.open("termfold-agy.sh").bufferedReader().use { it.readText() }
+            writeExecutable(File(rootfs, "usr/local/bin/agy"), agy.replace("\r\n", "\n"))
             installBrowserTools(context, rootfs)
             // Debian's /etc/profile resets PATH for a login shell (Ubuntu's did not), which would
             // drop /opt/node/bin, where Node and every agent CLI live. /etc/profile.d runs after

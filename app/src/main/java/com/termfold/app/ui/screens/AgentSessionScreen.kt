@@ -164,10 +164,7 @@ fun AgentSessionScreen(
         Column(modifier = modifier.fillMaxSize()) {
             SessionHeader(title = agentId, subtitle = folder.name, iconUrl = "", onBack = onBack)
             CenterPanel {
-                if (agentId in com.termfold.app.acp.AcpRegistry.UNSUPPORTED) {
-                    PanelTitle(stringResource(R.string.acp_agent_unsupported_title))
-                    PanelBody(stringResource(R.string.acp_antigravity_unsupported))
-                } else if (registryFailed) {
+                if (registryFailed) {
                     PanelTitle(stringResource(R.string.acp_agent_unavailable))
                     PanelBody(stringResource(R.string.acp_registry_offline))
                     Spacer(Modifier.height(16.dp))
@@ -203,7 +200,7 @@ fun AgentSessionScreen(
             .navigationBarsPadding().imePadding(),
     ) {
         SessionHeader(
-            title = resolved.name,
+            title = folder.sessions.find { it.id == sessionId }?.name ?: resolved.name,
             subtitle = folder.name,
             iconUrl = resolved.iconUrl,
             onBack = onBack,
@@ -256,7 +253,9 @@ fun AgentSessionScreen(
                     Spacer(Modifier.height(18.dp))
                     PanelTitle(stringResource(R.string.acp_auth_required))
                     Spacer(Modifier.height(8.dp))
-                    PanelBody(stringResource(R.string.acp_auth_body))
+                    if (agentId == "antigravity-acp") {
+                        SelectionContainer { PanelBody("Run agy acp --login in a shell, then tap Retry.") }
+                    } else PanelBody(stringResource(R.string.acp_auth_body))
                     if (state.authMethods.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
                         PanelBody(stringResource(R.string.acp_auth_methods, state.authMethods.joinToString(", ")))

@@ -455,6 +455,7 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
               ) {
                 AnimatedContent(
                     targetState = destination,
+                    contentKey = { if (it is Destination.Terminal) it.folderId to "terminal" else it },
                     transitionSpec = directionalTransition { it.depth() },
                     label = "destination",
                 ) { dest ->
@@ -557,7 +558,7 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
                     val session = folder?.sessions?.firstOrNull { it.id == current.sessionId }
                     if (folder == null || session == null) {
                         LaunchedEffect(current.folderId, current.sessionId) {
-                            destination = Destination.Tabs
+                            if (destination == current) destination = folder?.let { Destination.Folder(it.id) } ?: Destination.Tabs
                         }
                     } else if (session.acpAgentId.isNotBlank()) {
                         BackHandler { destination = Destination.Folder(folder.id) }
@@ -756,7 +757,7 @@ internal fun TermFoldRoot(viewModel: AppViewModel) {
         addSessionFor = addSessionFor,
         onDismissAddSession = { addSessionFor = null },
         folderNameFor = { id -> data.folder(id)?.name.orEmpty() },
-        sessionNameFor = { target -> data.folder(target.folderId)?.sessions?.find { it.id == target.sessionId }?.name.orEmpty() },
+        sessionFor = { target -> data.folder(target.folderId)?.sessions?.find { it.id == target.sessionId } },
         sessionIdsFor = { id -> data.folder(id)?.sessions?.map { it.id }.orEmpty() },
     )
 }
@@ -774,16 +775,35 @@ private fun OptionsLayer(
     addSessionFor: String?,
     onDismissAddSession: () -> Unit,
     folderNameFor: (String) -> String,
-    sessionNameFor: (OptionsTarget.Session) -> String,
+    sessionFor: (OptionsTarget.Session) -> com.termfold.app.core.Session?,
     sessionIdsFor: (String) -> List<String>,
 ) {
+    var editing by remember { mutableStateOf<OptionsTarget.Session?>(null) }
+    editing?.let { target ->
+        sessionFor(target)?.let { original ->
+            NewSessionDialog(
+                existing = original,
+                onDismiss = { editing = null },
+                onCreate = { name, command, agent ->
+                    if (command != original.command || agent != original.acpAgentId) {
+                        val key = TerminalHost.sessionKey(target.folderId, original.id)
+                        TerminalHost.closeSession(key)
+                        com.termfold.app.acp.AcpSessions.close(key)
+                    }
+                    viewModel.editSession(target.folderId, original, name, command, agent)
+                    editing = null
+                },
+            )
+        }
+    }
     optionsFor?.let { target ->
-        val actions = listOf(
+        val actions = listOfNotNull<Pair<String, () -> Unit>>(
+            if (target is OptionsTarget.Session) "Edit" to { editing = target } else null,
             stringResource(if (target is OptionsTarget.Session) R.string.delete_session else R.string.action_remove) to { onRequestDelete(target) },
         )
 
         OptionsSheet(
-            title = if (target is OptionsTarget.Session) sessionNameFor(target) else folderNameFor(target.folderId),
+            title = if (target is OptionsTarget.Session) sessionFor(target)?.name.orEmpty() else folderNameFor(target.folderId),
             actions = actions,
             onDismiss = onDismissOptions,
         )
@@ -807,7 +827,7 @@ private fun OptionsLayer(
     confirmDelete?.let { target ->
         val isFolder = target is OptionsTarget.Folder
         ConfirmDialog(
-            title = if (isFolder) stringResource(R.string.project_delete_title, folderNameFor(target.folderId)) else sessionNameFor(target as OptionsTarget.Session),
+            title = if (isFolder) stringResource(R.string.project_delete_title, folderNameFor(target.folderId)) else sessionFor(target as OptionsTarget.Session)?.name.orEmpty(),
             body = if (isFolder) stringResource(R.string.project_delete_body) else stringResource(R.string.delete_session_body),
             confirmLabel = if (isFolder) stringResource(R.string.files_delete) else stringResource(R.string.delete_session),
             onConfirm = {
@@ -848,14 +868,23 @@ private fun OptionsLayer(
 /** Preset-driven session creation, with a free-text command for the custom case. */
 @Composable
 private fun NewSessionDialog(
+    existing: com.termfold.app.core.Session? = null,
     onDismiss: () -> Unit,
     onCreate: (name: String, command: String, acpAgentId: String) -> Unit,
 ) {
     val context = LocalContext.current
-    val presets = SessionPreset.entries
-    var selected by remember { mutableStateOf(0) }
-    var name by remember { mutableStateOf("") }
-    var command by remember { mutableStateOf("") }
+    val presets = SessionPreset.entries.filter {
+        it != SessionPreset.AGY || android.os.Build.SUPPORTED_ABIS.firstOrNull() != "armeabi-v7a"
+    }
+    var selected by remember {
+        mutableStateOf(when {
+            existing == null -> 0
+            existing.acpAgentId.isNotBlank() -> presets.size
+            else -> presets.indexOfFirst { it.defaultCommand == existing.command }.takeIf { it >= 0 } ?: presets.indexOf(SessionPreset.CUSTOM)
+        })
+    }
+    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var command by remember { mutableStateOf(existing?.command.orEmpty()) }
 
     // The trailing pseudo-preset switches the session into ACP mode: it runs a registry agent
     // through the native agent interface instead of a shell.
@@ -870,6 +899,7 @@ private fun NewSessionDialog(
         if (selected == acpIndex && agents.isEmpty() && !loadingAgents) {
             loadingAgents = true
             agents = com.termfold.app.acp.AcpRegistry.agents(context)
+            selectedAgent = agents.find { it.id == existing?.acpAgentId }
             loadingAgents = false
         }
     }
@@ -883,7 +913,8 @@ private fun NewSessionDialog(
         preset != null -> stringResource(preset.labelRes)
         else -> "ACP"
     }
-    val canConfirm = isAcp && selectedAgent != null ||
+    val agentId = if (isAcp) selectedAgent?.id ?: existing?.acpAgentId.orEmpty() else ""
+    val canConfirm = agentId.isNotBlank() ||
         preset == SessionPreset.SHELL ||
         effectiveCommand.isNotBlank()
 
@@ -893,7 +924,7 @@ private fun NewSessionDialog(
         titleContentColor = Palette.Text,
         title = {
             Text(
-                text = stringResource(R.string.new_session_title),
+                text = if (existing != null) "Edit session" else stringResource(R.string.new_session_title),
                 style = MaterialTheme.typography.titleMedium,
             )
         },
@@ -907,6 +938,10 @@ private fun NewSessionDialog(
 
                 Spacer(Modifier.height(16.dp))
 
+                if (existing != null && (agentId != existing.acpAgentId || effectiveCommand.trim() != existing.command)) {
+                    Text("Changing the command or agent closes this session.", color = Palette.Pink,
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 if (isAcp) {
                     Text(
                         text = stringResource(R.string.acp_agent_label),
@@ -941,8 +976,8 @@ private fun NewSessionDialog(
                                         .fillMaxWidth()
                                         .background(if (active) Palette.CardPressed else Color.Transparent)
                                         .clickable {
+                                            if (name.isBlank() || name == selectedAgent?.name) name = entry.name
                                             selectedAgent = entry
-                                            if (name.isBlank()) name = entry.name
                                         }
                                         .padding(horizontal = 8.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1007,13 +1042,13 @@ private fun NewSessionDialog(
                     onCreate(
                         name.ifBlank { fallbackName }.trim(),
                         effectiveCommand.trim(),
-                        if (isAcp) selectedAgent?.id.orEmpty() else "",
+                        agentId,
                     )
                 },
                 enabled = canConfirm,
             ) {
                 Text(
-                    text = stringResource(R.string.action_add),
+                    text = if (existing != null) "Save" else stringResource(R.string.action_add),
                     color = if (canConfirm) Palette.Accent else Palette.TextFaint,
                     style = MaterialTheme.typography.labelLarge,
                 )

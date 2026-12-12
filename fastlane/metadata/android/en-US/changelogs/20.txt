@@ -1,0 +1,1 @@
+Edit saved shells and ACP sessions. Keep working in another running shell after closing or deleting one. Install Linux apps with progress, uninstall Debian packages, and use keyboard and close icons in graphical apps. Try Google Antigravity CLI and ACP on 64-bit devices.

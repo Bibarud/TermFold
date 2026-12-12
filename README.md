@@ -31,6 +31,8 @@ Open **Apps** and select a suggestion, or tap **+ Install** and enter a Debian p
 
 Apps run inside the same Debian environment and share its files. The first graphical install downloads X11, Openbox, fonts and Mesa. On the test emulator, xclock and dependencies downloaded 107 MB and used 438 MB once installed. Rendering depends on device access to a compatible Linux graphics driver. Expect software rendering on most phones. Apps that require privileged services, a particular GPU, audio devices or a full desktop may fail.
 
+Tap the trash icon to uninstall a package. Check the launcher names in the confirmation first. Other packages and personal files stay in place. Android may leave a disabled shortcut on your home screen.
+
 ## First launch
 
 After Debian unpacks, choose a theme and follow the five-step tour. Skip it at any time or reopen it from **Settings → Setup and guided tour**. The final step can take you straight to project creation.
@@ -48,6 +50,8 @@ Tall phones stack two terminals when space allows. Wider screens fit two columns
 four terminals. Opening the keyboard or file browser can reduce the visible count. Hidden
 shells keep running. Tap **×** to close the active shell or delete its saved entry. Closing stops its commands. Deleting also removes the entry from the project. Both keep the project files. The sliders button contains font and restart controls.
 
+When another shell is running, it takes focus. Closing the last one returns to the project. Use **⋮ → Edit** on a shell or ACP entry to rename it, change its startup command or select another agent. A rename keeps the current process running.
+
 Under **Settings → Linux environment** you can change the Debian mirror. Enter a base URL such as
 `https://deb.debian.org` that serves both `/debian` and `/debian-security`. Save and run
 `apt update`. For a failed initial setup, run `termfold-setup` again. The setting edits the
@@ -62,6 +66,8 @@ compatibility shim. Some agent publishers only distribute 64-bit binaries. Use a
 on these devices.
 
 ## Working with agents
+
+For Google Antigravity on 64-bit devices, run `agy` in a shell or choose **ACP → Google Antigravity**. The first download is large. For authentication, run `agy acp --login` in a shell and retry the chat. Some Android kernels cannot start the native agent. See [Google’s ACP guide](https://antigravity.google/docs/ide/extensions/acp/).
 
 Run an agent CLI in a shell or add an [ACP](https://agentclientprotocol.com) session. Sign in using the agent’s instructions. Available models, commands and history depend on the provider.
 

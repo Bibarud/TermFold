@@ -13,7 +13,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.termfold.app.ui.theme.TermFoldIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -54,8 +56,8 @@ class LinuxActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().background(Palette.Bg).safeDrawingPadding()) {
                         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                             Text(app.bin, Modifier.weight(1f).padding(start=12.dp),color=Palette.Text)
-                            TextButton({display?.keyboard()}) { Text("Keyboard") }
-                            TextButton({finish()}) { Text("Close") }
+                            IconButton({ display?.keyboard() }) { Icon(TermFoldIcons.Keyboard, "Keyboard", tint = Palette.Text) }
+                            IconButton({ finish() }) { Icon(TermFoldIcons.Close, "Close", tint = Palette.Text) }
                         }
                         if (status.isNotEmpty()) Text(status,Modifier.padding(12.dp),color=Palette.TextDim,maxLines=6)
                         AndroidView(factory={ Desktop(this@LinuxActivity,app) { status=it }.also { display=it } },

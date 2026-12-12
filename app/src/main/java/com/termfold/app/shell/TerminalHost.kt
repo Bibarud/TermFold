@@ -62,7 +62,7 @@ object TerminalHost : TerminalHostCallbacks {
     private class Entry(
         val session: TerminalSession,
         val bridge: TerminalBridge,
-        val spec: Spec,
+        var spec: Spec,
     )
 
     /**
@@ -169,7 +169,9 @@ object TerminalHost : TerminalHostCallbacks {
      * idle shell stops consuming memory. The next open of this session starts a fresh one.
      */
     fun closeSession(key: String) {
+        if (key !in entries) return
         destroy(key)
+        _generation.value += 1
     }
 
     /**
@@ -179,7 +181,9 @@ object TerminalHost : TerminalHostCallbacks {
      */
     fun ensureStarted(context: Context, key: String, spec: Spec) {
         val entry = entries[key]
-        if (entry != null && entry.session.isRunning && entry.spec == spec) {
+        if (entry != null && entry.session.isRunning && entry.spec.copy(title = spec.title) == spec) {
+            entry.spec = spec
+            if (currentKey == key && entry.session.title.isNullOrBlank()) _title.value = spec.title
             if (currentKey != key) switchTo(key)
             return
         }
